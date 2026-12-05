@@ -164,7 +164,7 @@
     var m = etat.membres.filter(function (x) { return x.id === membreId; })[0];
     if (!m) return;
     var tour = tourCourant();
-    var texte = 'Bonjour ' + m.nom + ', petit rappel : votre cotisation de ' + fmt(etat.tontine.montant) + ' pour la tontine "' + etat.tontine.nom + '" (tour ' + tour + ') est en attente. Merci de régler avant l\'échéance. — TontinePro';
+    var texte = 'Bonjour ' + m.nom + ', petit rappel : votre cotisation de ' + fmt(etat.tontine.montant) + ' pour la tontine "' + etat.tontine.nom + '" (tour ' + tour + ') est en attente. Merci de régler avant la date limite. — TontinePro';
     if (canal === 'mail') {
       window.location.href = 'mailto:' + m.email + '?subject=' + encodeURIComponent('Rappel de cotisation — ' + etat.tontine.nom) + '&body=' + encodeURIComponent(texte);
       return;
