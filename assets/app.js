@@ -80,6 +80,7 @@
     sb.from('tontines').select('*').eq('id', id).single().then(function (r) {
       if (r.error) { $('d-nom').textContent = 'Tontine introuvable'; return; }
       etat.tontine = r.data;
+      etat.estAdmin = (r.data.admin_id === etat.user.id);
       $('d-nom').textContent = r.data.nom;
       $('d-infos').textContent = fmt(r.data.montant) + ' · ' + r.data.frequence + ' · ' + r.data.nb_membres + ' membres';
       Promise.all([
@@ -96,6 +97,7 @@
   }
 
   function rendreDetail() {
+    var admin = !!etat.estAdmin;
     var tour = tourCourant();
     $('d-tour').textContent = 'Tour ' + tour;
     var duTour = etat.cotisations.filter(function (c) { return c.tour === tour; });
@@ -114,12 +116,12 @@
       var cot = duTour.filter(function (c) { return c.membre_id === m.id; })[0];
       var paye = cot && cot.statut === 'paye';
       var tr = document.createElement('tr'); tr.className = 'border-b border-border';
-      var rappel = paye ? '<span class="text-xs text-muted-foreground">—</span>' :
+      var rappel = (!admin || paye) ? '<span class="text-xs text-muted-foreground">—</span>' :
         '<div class="flex gap-2"><button data-r="wa" data-id="' + m.id + '" class="btn-rap text-xs font-semibold px-2 py-2 rounded-md border border-input">WhatsApp</button>' +
         (m.email ? '<button data-r="mail" data-id="' + m.id + '" class="btn-rap text-xs font-semibold px-2 py-2 rounded-md border border-input">E-mail</button>' : '') + '</div>';
       tr.innerHTML = '<td class="py-2">' + m.nom + '</td><td class="py-2">' + (m.telephone || '—') + '</td><td class="py-2">' + (paye ? '<span class="text-primary font-medium">Payé</span>' : '<span class="text-muted-foreground">En attente</span>') + '</td>' +
         '<td class="py-2">' + rappel + '</td>' +
-        '<td class="py-2 text-right"><button data-m="' + m.id + '" data-c="' + (cot ? cot.id : '') + '" data-p="' + (paye ? '1' : '0') + '" class="btn-cot text-xs font-semibold px-3 py-2 rounded-md border border-input">' + (paye ? 'Annuler' : 'Marquer payé') + '</button></td>';
+        (admin ? '<td class="py-2 text-right"><button data-m="' + m.id + '" data-c="' + (cot ? cot.id : '') + '" data-p="' + (paye ? '1' : '0') + '" class="btn-cot text-xs font-semibold px-3 py-2 rounded-md border border-input">' + (paye ? 'Annuler' : 'Confirmer réception') + '</button></td>' : '<td></td>');
       tb.appendChild(tr);
     });
     Array.prototype.forEach.call(document.querySelectorAll('.btn-rap'), function (b) {
@@ -137,9 +139,10 @@
         return '<li>Tour ' + t.numero + ' — bénéficiaire : <strong>' + (m ? m.nom : '—') + '</strong></li>';
       }).join('');
     }
-    $('btn-tirage').onclick = tirage;
-    $('btn-whatsapp').onclick = inviterWhatsApp;
-    $('form-membre').onsubmit = ajouterMembre;
+    $('btn-tirage').style.display = admin ? '' : 'none';
+    $('btn-whatsapp').style.display = admin ? '' : 'none';
+    $('form-membre').style.display = admin ? '' : 'none';
+    if (admin) { $('btn-tirage').onclick = tirage; $('btn-whatsapp').onclick = inviterWhatsApp; $('form-membre').onsubmit = ajouterMembre; }
   }
 
   function basculerCotisation(membreId, cotId, paye) {
