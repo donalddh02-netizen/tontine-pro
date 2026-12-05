@@ -47,7 +47,7 @@
           password: document.getElementById('password').value
         }).then(function (r) {
           if (r.error) return msg(r.error.message, false);
-          window.location.href = '/';
+          window.location.href = '/compte';
         }).catch(function () { msg('Connexion impossible pour le moment.', false); });
       });
     }
