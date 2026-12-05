@@ -1,5 +1,28 @@
-// TontinePro — interactions de la version statique
+// TontinePro — application installable, hors-ligne et interactions
 (function () {
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('/sw.js').catch(function () {});
+    });
+  }
+
+  var installEvent = null;
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    installEvent = e;
+    var btn = document.createElement('button');
+    btn.id = 'install-app';
+    btn.textContent = 'Installer l\'application';
+    btn.className = 'gradient-primary text-white';
+    btn.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:60;padding:12px 16px;border-radius:9999px;font-size:14px;font-weight:600;box-shadow:0 10px 20px rgba(0,0,0,.15);border:none;cursor:pointer';
+    btn.addEventListener('click', function () {
+      if (!installEvent) return;
+      installEvent.prompt();
+      installEvent.userChoice.then(function () { btn.remove(); installEvent = null; });
+    });
+    document.body.appendChild(btn);
+  });
+
   document.addEventListener('DOMContentLoaded', function () {
     var menuBtn = document.querySelector('header button[aria-label="Menu"]');
     var nav = document.querySelector('header nav');
@@ -8,17 +31,14 @@
       panel.id = 'mobile-menu';
       panel.style.display = 'none';
       panel.className = 'md:hidden border-t border-border bg-background px-4 py-3';
-      var links = [
-        ['/', 'Accueil'], ['/tarifs', 'Tarifs'], ['/a-propos', 'À propos'],
-        ['/faq', 'FAQ'], ['/contact', 'Contact']
-      ];
+      var links = [['/', 'Accueil'], ['/tarifs', 'Tarifs'], ['/a-propos', 'À propos'], ['/faq', 'FAQ'], ['/contact', 'Contact']];
       var html = '';
       links.forEach(function (l) {
         html += '<a class="block px-3 py-2 rounded-lg text-sm font-medium text-foreground hover:bg-muted" href="' + l[0] + '">' + l[1] + '</a>';
       });
       html += '<div style="display:flex;gap:8px;margin-top:8px;">' +
-        '<a style="flex:1" href="https://tontine-pro.base44.app/login?returnTo=/app"><button class="w-full inline-flex items-center justify-center rounded-md text-sm font-medium border border-input bg-transparent hover:bg-accent px-4 py-2 h-10" style="width:100%">Se connecter</button></a>' +
-        '<a style="flex:1" href="https://tontine-pro.base44.app/register?returnTo=/app"><button class="w-full inline-flex items-center justify-center rounded-md text-sm font-medium gradient-primary text-white px-4 py-2 h-10" style="width:100%">Créer ma tontine</button></a>' +
+        '<a style="flex:1" href="/connexion"><button class="w-full inline-flex items-center justify-center rounded-md text-sm font-medium border border-input bg-transparent hover:bg-accent px-4 py-2 h-10" style="width:100%">Se connecter</button></a>' +
+        '<a style="flex:1" href="/inscription"><button class="w-full inline-flex items-center justify-center rounded-md text-sm font-medium gradient-primary text-white px-4 py-2 h-10" style="width:100%">Créer ma tontine</button></a>' +
         '</div>';
       panel.innerHTML = html;
       nav.parentNode.parentNode.parentNode.appendChild(panel);
@@ -27,7 +47,6 @@
       });
     }
 
-    // Formulaire de contact -> e-mail
     var form = document.querySelector('form');
     if (form && document.querySelector('#message')) {
       form.addEventListener('submit', function (e) {
@@ -42,7 +61,6 @@
       });
     }
 
-    // FAQ : accordéon
     var triggers = document.querySelectorAll('[data-orientation="vertical"] > h3 > button');
     triggers.forEach(function (btn) {
       btn.addEventListener('click', function () {
