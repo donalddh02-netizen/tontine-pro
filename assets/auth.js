@@ -52,4 +52,20 @@
       });
     }
   });
+
+  // validation par code reçu par e-mail
+  var otpForm = document.getElementById('otp-form');
+  if (otpForm && client) {
+    otpForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var em = document.getElementById('otp-email').value.trim();
+      var code = document.getElementById('otp-code').value.trim();
+      client.auth.verifyOtp({ email: em, token: code, type: 'signup' }).then(function (r) {
+        var el = document.getElementById('otp-message');
+        el.classList.remove('hidden');
+        if (r.error) { el.className = 'text-sm text-destructive'; el.textContent = r.error.message; }
+        else { el.className = 'text-sm text-primary'; el.textContent = 'Adresse confirmée, redirection…'; window.location.href = '/compte'; }
+      });
+    });
+  }
 })();

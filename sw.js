@@ -1,4 +1,4 @@
-const CACHE = 'tontinepro-v2';
+const CACHE = 'tontinepro-v3';
 const ASSETS = [
   '/', '/tarifs', '/a-propos', '/faq', '/contact', '/conditions', '/confidentialite',
   '/connexion', '/inscription', '/compte',

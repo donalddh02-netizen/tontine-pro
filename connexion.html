@@ -23,14 +23,23 @@
 </div>
 </section>
 <section class="py-10 md:py-14">
-<div class="mx-auto max-w-md px-4 sm:px-6">
+<div class="mx-auto max-w-md px-4 sm:px-6 space-y-6">
 <form id="login-form" class="p-6 rounded-2xl border border-border bg-card space-y-4">
 <div class="space-y-2"><label class="text-sm font-medium" for="email">Adresse email</label><input id="email" type="email" placeholder="vous@exemple.com" required class="flex w-full rounded-md border border-input bg-transparent px-3 py-2 h-12 text-base shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"></div>
 <div class="space-y-2"><label class="text-sm font-medium" for="password">Mot de passe</label><input id="password" type="password" placeholder="Votre mot de passe" required class="flex w-full rounded-md border border-input bg-transparent px-3 py-2 h-12 text-base shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"></div>
 <button type="submit" class="w-full inline-flex items-center justify-center rounded-md h-12 gradient-primary text-white font-semibold">Se connecter</button>
 <p id="auth-message" class="text-sm text-muted-foreground hidden"></p>
-<p class="text-sm text-muted-foreground text-center">Pas encore de compte ? <a class="text-primary font-medium" href="/inscription">Créer ma tontine</a></p>
 </form>
+<div class="p-6 rounded-2xl border border-border bg-card">
+<p class="text-sm font-medium mb-3">Vous avez reçu un code par e-mail ?</p>
+<form id="otp-form" class="space-y-3">
+<div class="space-y-2"><label class="text-sm font-medium" for="otp-email">Adresse email</label><input id="otp-email" type="email" placeholder="vous@exemple.com" required class="flex w-full rounded-md border border-input bg-transparent px-3 py-2 h-11 text-base"></div>
+<div class="space-y-2"><label class="text-sm font-medium" for="otp-code">Code à 6 chiffres</label><input id="otp-code" type="text" inputmode="numeric" maxlength="6" placeholder="123456" required class="flex w-full rounded-md border border-input bg-transparent px-3 py-2 h-11 text-base tracking-widest"></div>
+<button type="submit" class="w-full inline-flex items-center justify-center rounded-md h-11 border border-input font-semibold">Valider mon adresse</button>
+<p id="otp-message" class="text-sm hidden"></p>
+</form>
+</div>
+<p class="text-sm text-muted-foreground text-center">Pas encore de compte ? <a class="text-primary font-medium" href="/inscription">Créer ma tontine</a></p>
 </div>
 </section>
 </main>
