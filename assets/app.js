@@ -1,211 +1,617 @@
-// TontinePro — gestion des tontines
+// TontinePro — espace connecté (parcours membre et administrateur)
 (function () {
-  var cfg = window.TONTINE_CONFIG || {};
-  if (!cfg.supabaseUrl) return;
-  var sb = window.TP || window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'tontinepro-session-v2' } });
+  var sb = window.TP;
+  if (!sb) { return; }
   var $ = function (id) { return document.getElementById(id); };
-  var etat = { user: null, profil: null, tontines: [], tontine: null, membres: [], cotisations: [], tours: [] };
-  var fmt = function (n) { return (n || 0).toLocaleString('fr-FR') + ' FCFA'; };
-  function msg(id, t, ok) { var el = $(id); if (!el) return; el.classList.remove('hidden'); el.className = 'text-sm mt-3 ' + (ok ? 'text-primary' : 'text-destructive'); el.textContent = t; }
+  var fmt = function (n) { return (Number(n) || 0).toLocaleString('fr-FR') + ' FCFA'; };
+  var dfr = function (v) { return v ? new Date(v).toLocaleDateString('fr-FR') : '—'; };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); };
+  var S = { user: null, profil: {}, isAdmin: false, t: [], m: [], c: [], r: [], j: [], cfg: { commission_retrait: 10, limite_retrait: 200000 }, wiz: { step: 1, data: {} } };
+
+  var MENU = [
+    ['/tableau', 'Tableau de bord', 'principal'],
+    ['/revenus', 'Revenus', 'principal'],
+    ['/retraits', 'Mon solde & retraits', 'principal'],
+    ['/individuelles', 'Tontines individuelles', 'principal'],
+    ['/groupes', 'Groupes', 'principal'],
+    ['/utilisateurs', 'Utilisateurs', 'principal'],
+    ['/journal', 'Journal financier', 'principal'],
+    ['/configuration', 'Configuration', 'principal'],
+    ['/calendrier', 'Calendrier', 'outils'],
+    ['/rapports', 'Rapports', 'outils'],
+    ['/annuaire', 'Annuaire', 'outils'],
+    ['/rappels', 'Rappels WhatsApp', 'outils'],
+    ['/notifications', 'Notifications', 'outils'],
+    ['/aide', 'Aide & tutoriels', 'compte'],
+    ['/profil', 'Mon profil', 'compte']
+  ];
+
+  function message(texte, ok) {
+    var z = document.createElement('div');
+    z.className = 'fixed left-1/2 -translate-x-1/2 bottom-6 z-[200] px-4 py-3 rounded-xl shadow-lg text-sm text-white ' + (ok ? 'bg-primary' : 'bg-red-600');
+    z.textContent = texte;
+    document.body.appendChild(z);
+    setTimeout(function () { z.remove(); }, 3500);
+  }
+
+  function charger() {
+    return Promise.all([
+      sb.from('tontines').select('*').order('created_at', { ascending: false }),
+      sb.from('tontine_membres').select('*'),
+      sb.from('cotisations').select('*').order('created_at', { ascending: false }),
+      sb.from('retraits').select('*').order('created_at', { ascending: false }),
+      sb.from('journal').select('*').order('created_at', { ascending: false }).limit(200),
+      sb.from('config_plateforme').select('*').limit(1)
+    ]).then(function (res) {
+      S.t = res[0].data || [];
+      S.m = res[1].data || [];
+      S.c = res[2].data || [];
+      S.r = res[3].data || [];
+      S.j = res[4].data || [];
+      S.cfg = (res[5].data && res[5].data[0]) || S.cfg;
+    });
+  }
+
+  function mesTontines(type) {
+    return S.t.filter(function (x) { return (!type || x.type === type); });
+  }
+  function membresDe(id) { return S.m.filter(function (x) { return x.tontine_id === id; }); }
+  function cotsDe(id) { return S.c.filter(function (x) { return x.tontine_id === id; }); }
+  function estAdminT(t) { return t && t.admin_id === S.user.id; }
+  function tourCourant(id) {
+    var max = 0;
+    cotsDe(id).forEach(function (c) { if (c.tour > max) max = c.tour; });
+    return max || 1;
+  }
+
+  function dessinerMenu() {
+    var courant = (location.hash || '#/tableau').replace('#', '');
+    ['principal', 'outils', 'compte'].forEach(function (groupe) {
+      var zone = $('menu-' + groupe);
+      if (!zone) return;
+      zone.innerHTML = MENU.filter(function (x) { return x[2] === groupe; }).map(function (x) {
+        var actif = courant.indexOf(x[0]) === 0;
+        return '<a href="#' + x[0] + '" class="block px-2 py-2 rounded-lg ' + (actif ? 'bg-primary/10 text-primary font-medium' : 'text-muted-foreground hover:bg-muted') + '">' + x[1] + '</a>';
+      }).join('');
+      var sel = $('menu-mobile');
+      if (sel && groupe === 'principal') {
+        sel.innerHTML = MENU.map(function (x) { return '<option value="#' + x[0] + '"' + (courant.indexOf(x[0]) === 0 ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('');
+      }
+    });
+    var u = $('menu-user');
+    if (u) u.textContent = (S.profil.full_name || S.user.email) + ' · ' + (S.isAdmin ? 'Super-Admin' : 'Membre');
+  }
+
+  function carte(titre, valeur, sous) {
+    return '<div class="p-4 rounded-2xl border border-border bg-card"><p class="text-xs text-muted-foreground">' + titre + '</p><p class="text-2xl font-bold mt-1">' + valeur + '</p>' + (sous ? '<p class="text-xs text-muted-foreground mt-1">' + sous + '</p>' : '') + '</div>';
+  }
+
+  function vueTableau() {
+    var payes = S.c.filter(function (c) { return c.statut === 'paye'; });
+    var total = payes.reduce(function (s, c) { return s + (c.montant || 0); }, 0);
+    var comm = Math.round(total * (Number(S.cfg.commission_retrait) || 10) / 100);
+    var attente = S.c.filter(function (c) { return c.statut !== 'paye'; }).length;
+    return '<h1 class="text-2xl font-bold mb-1">Tableau de bord</h1><p class="text-sm text-muted-foreground mb-6">' + (S.isAdmin ? 'Espace administrateur' : 'Votre espace') + ' · ' + dfr(new Date()) + '</p>' +
+      '<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">' +
+      carte('Total collecté', fmt(total)) + carte('Commissions (' + (S.cfg.commission_retrait || 10) + ' %)', fmt(comm)) +
+      carte('Cotisations en attente', attente) + carte('Groupes', mesTontines('groupe').length) + '</div>' +
+      '<div class="mt-6 p-5 rounded-2xl border border-border bg-card"><h2 class="font-semibold mb-3">Dernières activités</h2>' +
+      (S.j.length ? '<ul class="space-y-2 text-sm">' + S.j.slice(0, 8).map(function (e) { return '<li class="flex justify-between gap-3"><span>' + esc(e.message) + '</span><span class="text-muted-foreground whitespace-nowrap">' + dfr(e.created_at) + '</span></li>'; }).join('') + '</ul>' : '<p class="text-sm text-muted-foreground">Aucune activité pour l\'instant.</p>') + '</div>';
+  }
+
+  function vueGroupes() {
+    var liste = mesTontines('groupe');
+    return '<div class="flex items-center justify-between mb-4"><div><h1 class="text-2xl font-bold">Mes groupes</h1><p class="text-sm text-muted-foreground">' + liste.length + ' tontine(s)</p></div><a href="#/nouvelle" class="inline-flex items-center rounded-md h-10 px-4 gradient-primary text-white font-semibold text-sm">+ Nouvelle tontine</a></div>' +
+      (liste.length ? '<div class="grid grid-cols-1 md:grid-cols-2 gap-4">' + liste.map(function (t) {
+        var mb = membresDe(t.id); var payes = cotsDe(t.id).filter(function (c) { return c.statut === 'paye'; });
+        return '<a href="#/groupe/' + t.id + '" class="block p-5 rounded-2xl border border-border bg-card hover:border-primary"><div class="flex justify-between gap-2"><p class="font-semibold">' + esc(t.nom) + '</p><span class="text-xs px-2 py-1 rounded-full bg-primary/10 text-primary">' + (t.statut === 'active' ? 'Actif' : t.statut) + '</span></div><p class="text-sm text-muted-foreground mt-1">' + mb.length + ' membres · ' + fmt(t.montant) + ' · ' + esc(t.frequence) + '</p><p class="text-xs text-muted-foreground mt-2">' + payes.length + ' cotisation(s) validée(s)</p></a>';
+      }).join('') + '</div>' : '<div class="p-8 rounded-2xl border border-dashed border-border text-center"><p class="text-sm text-muted-foreground">Aucun groupe pour l\'instant.</p><a href="#/nouvelle" class="inline-flex items-center rounded-md h-10 px-4 mt-3 gradient-primary text-white font-semibold text-sm">Créer ma première tontine</a></div>');
+  }
+
+  function vueNouvelle() {
+    var w = S.wiz;
+    if (w.step === 1) {
+      return '<h1 class="text-2xl font-bold mb-1">Créer une tontine</h1><p class="text-sm text-muted-foreground mb-5">Étape 1 sur 3 — Cotisation et fréquence</p>' +
+        '<div class="p-5 rounded-2xl border border-border bg-card space-y-4">' +
+        '<div class="flex flex-wrap gap-2">' + [500, 1000, 2000, 5000, 10000].map(function (v) { return '<button type="button" class="btn-montant px-3 py-2 rounded-md border border-input text-sm" data-v="' + v + '">' + v + '</button>'; }).join('') + '</div>' +
+        '<div class="space-y-2"><label class="text-sm font-medium">Montant de la cotisation (FCFA)</label><input id="f-montant" type="number" min="100" value="' + (w.data.montant || 5000) + '" class="w-full rounded-md border border-input bg-transparent px-3 h-11"></div>' +
+        '<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">' +
+        '<div class="space-y-2"><label class="text-sm font-medium">Fréquence</label><select id="f-freq" class="w-full rounded-md border border-input bg-transparent px-3 h-11"><option value="hebdomadaire">Hebdomadaire</option><option value="bimensuel">Tous les 15 jours</option><option value="mensuel">Mensuelle</option><option value="quotidien">Quotidienne</option></select></div>' +
+        '<div class="space-y-2"><label class="text-sm font-medium">Jour</label><select id="f-jour" class="w-full rounded-md border border-input bg-transparent px-3 h-11">' + ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'].map(function (j) { return '<option>' + j + '</option>'; }).join('') + '</select></div>' +
+        '<div class="space-y-2"><label class="text-sm font-medium">Début</label><input id="f-debut" type="date" value="' + (w.data.date_debut || new Date().toISOString().slice(0, 10)) + '" class="w-full rounded-md border border-input bg-transparent px-3 h-11"></div></div>' +
+        '<div id="apercu1" class="p-4 rounded-xl bg-muted/40 text-sm"></div>' +
+        '<button id="suite1" class="w-full sm:w-auto rounded-md h-11 px-6 gradient-primary text-white font-semibold">Continuer</button></div>';
+    }
+    if (w.step === 2) {
+      return '<h1 class="text-2xl font-bold mb-1">Créer une tontine</h1><p class="text-sm text-muted-foreground mb-5">Étape 2 sur 3 — Personnes et paiements</p>' +
+        '<div class="p-5 rounded-2xl border border-border bg-card space-y-4">' +
+        '<div class="space-y-2"><label class="text-sm font-medium">Nom du groupe *</label><input id="f-nom" value="' + esc(w.data.nom || '') + '" placeholder="Tontine Famille 2026" class="w-full rounded-md border border-input bg-transparent px-3 h-11"></div>' +
+        '<div class="space-y-2"><label class="text-sm font-medium">Description</label><input id="f-desc" value="' + esc(w.data.description || '') + '" class="w-full rounded-md border border-input bg-transparent px-3 h-11"></div>' +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
+        '<div class="space-y-2"><label class="text-sm font-medium">Nombre de personnes</label><input id="f-nb" type="number" min="2" max="60" value="' + (w.data.nb_membres || 8) + '" class="w-full rounded-md border border-input bg-transparent px-3 h-11"></div>' +
+        '<div class="space-y-2"><label class="text-sm font-medium">Paiements par personne</label><input id="f-pay" type="number" min="1" max="60" value="' + (w.data.nb_paiements || 8) + '" class="w-full rounded-md border border-input bg-transparent px-3 h-11"></div></div>' +
+        '<div class="space-y-2"><label class="text-sm font-medium">Ordre des bénéficiaires</label><select id="f-ordre" class="w-full rounded-md border border-input bg-transparent px-3 h-11"><option value="tirage">Tirage au sort (automatique)</option><option value="manuel">Ordre manuel</option></select></div>' +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div class="space-y-2"><label class="text-sm font-medium">Règle de retard</label><input id="f-regle" placeholder="500 FCFA par jour de retard" class="w-full rounded-md border border-input bg-transparent px-3 h-11"></div><div class="space-y-2"><label class="text-sm font-medium">Pénalité (FCFA)</label><input id="f-pen" type="number" min="0" value="' + (w.data.penalite_montant || 0) + '" class="w-full rounded-md border border-input bg-transparent px-3 h-11"></div></div>' +
+        '<div id="apercu2" class="p-4 rounded-xl bg-muted/40 text-sm"></div>' +
+        '<div class="flex gap-3"><button id="retour1" class="rounded-md h-11 px-5 border border-input font-medium">Modifier</button><button id="suite2" class="rounded-md h-11 px-6 gradient-primary text-white font-semibold">Continuer</button></div></div>';
+    }
+    var d = w.data; var cagnotte = (d.montant || 5000) * (d.nb_membres || 8);
+    return '<h1 class="text-2xl font-bold mb-1">Créer une tontine</h1><p class="text-sm text-muted-foreground mb-5">Étape 3 sur 3 — Résumé</p>' +
+      '<div class="p-5 rounded-2xl border border-border bg-card space-y-3 text-sm">' +
+      '<p><span class="text-muted-foreground">Groupe :</span> <strong>' + esc(d.nom) + '</strong></p>' +
+      '<p><span class="text-muted-foreground">Cotisation :</span> ' + fmt(d.montant) + ' ' + esc(d.frequence) + '</p>' +
+      '<p><span class="text-muted-foreground">Personnes :</span> ' + d.nb_membres + ' · ' + d.nb_paiements + ' paiements chacun</p>' +
+      '<p><span class="text-muted-foreground">Cagnotte par tour :</span> ' + fmt(cagnotte) + '</p>' +
+      '<p><span class="text-muted-foreground">Commission au retrait (' + (S.cfg.commission_retrait || 10) + ' %) :</span> ' + fmt(Math.round(cagnotte * (S.cfg.commission_retrait || 10) / 100)) + '</p>' +
+      '<p><span class="text-muted-foreground">Total collecté :</span> ' + fmt(cagnotte * d.nb_paiements) + '</p>' +
+      '<div class="flex gap-3 pt-2"><button id="retour2" class="rounded-md h-11 px-5 border border-input font-medium">Modifier</button><button id="valider" class="rounded-md h-11 px-6 gradient-primary text-white font-semibold">Valider et créer la tontine</button></div></div>';
+  }
+
+  function lierNouvelle() {
+    var w = S.wiz;
+    if (w.step === 1) {
+      Array.prototype.forEach.call(document.querySelectorAll('.btn-montant'), function (b) {
+        b.addEventListener('click', function () { $('f-montant').value = b.getAttribute('data-v'); calculer(); });
+      });
+      var maj = function () { calculer(); };
+      $('f-montant').addEventListener('input', maj);
+      function calculer() {
+        var m = parseInt($('f-montant').value, 10) || 0;
+        var nb = w.data.nb_membres || 8;
+        $('apercu1').innerHTML = 'Cagnotte par tour : <strong>' + fmt(m * nb) + '</strong><br>Commission (' + (S.cfg.commission_retrait || 10) + ' %) : ' + fmt(Math.round(m * nb * (S.cfg.commission_retrait || 10) / 100)) + '<br>Bénéficiaire net : <strong>' + fmt(m * nb - Math.round(m * nb * (S.cfg.commission_retrait || 10) / 100)) + '</strong>';
+      }
+      calculer();
+      $('suite1').addEventListener('click', function () {
+        w.data.montant = parseInt($('f-montant').value, 10) || 5000;
+        w.data.frequence = $('f-freq').value;
+        w.data.jour = $('f-jour').value;
+        w.data.date_debut = $('f-debut').value;
+        w.step = 2; rendre();
+      });
+      return;
+    }
+    if (w.step === 2) {
+      var maj2 = function () {
+        var m = w.data.montant || 5000, n = parseInt($('f-nb').value, 10) || 8, p = parseInt($('f-pay').value, 10) || 8;
+        $('apercu2').innerHTML = 'Cagnotte par tour : <strong>' + fmt(m * n) + '</strong> · Total collecté : ' + fmt(m * n * p);
+      };
+      $('f-nb').addEventListener('input', maj2); $('f-pay').addEventListener('input', maj2); maj2();
+      $('retour1').addEventListener('click', function () { w.step = 1; rendre(); });
+      $('suite2').addEventListener('click', function () {
+        if (!$('f-nom').value.trim()) { message('Veuillez saisir un nom de groupe.', false); return; }
+        w.data.nom = $('f-nom').value.trim();
+        w.data.description = $('f-desc').value.trim();
+        w.data.nb_membres = parseInt($('f-nb').value, 10) || 8;
+        w.data.nb_paiements = parseInt($('f-pay').value, 10) || 8;
+        w.data.ordre = $('f-ordre').value;
+        w.data.regle = $('f-regle').value.trim();
+        w.data.penalite_montant = parseInt($('f-pen').value, 10) || 0;
+        w.step = 3; rendre();
+      });
+      return;
+    }
+    $('retour2').addEventListener('click', function () { w.step = 2; rendre(); });
+    $('valider').addEventListener('click', function () { creerGroupe(); });
+  }
+
+  function creerGroupe() {
+    var d = S.wiz.data;
+    sb.from('tontines').insert({
+      nom: d.nom, description: d.description, montant: d.montant, frequence: d.frequence,
+      nb_membres: d.nb_membres, admin_id: S.user.id, type: 'groupe', statut: 'active',
+      jour_semaine: d.jour, date_debut: d.date_debut, nb_paiements: d.nb_paiements,
+      ordre_beneficiaires: d.ordre, penalite_montant: d.penalite_montant, plan: 'Gratuit'
+    }).select().single().then(function (r) {
+      if (r.error) { message(r.error.message, false); return; }
+      var nom = S.profil.full_name || S.user.email;
+      sb.from('tontine_membres').insert({ tontine_id: r.data.id, user_id: S.user.id, nom: nom, telephone: S.profil.phone || null, position: 1 }).then(function () {
+        sb.from('journal').insert({ user_id: S.user.id, tontine_id: r.data.id, type: 'creation', message: 'Création de la tontine ' + d.nom, montant: 0 });
+        message('Tontine créée.', true);
+        S.wiz = { step: 1, data: {} };
+        charger().then(function () { location.hash = '#/groupe/' + r.data.id; });
+      });
+    });
+  }
+
+  function vueGroupe(id) {
+    var t = S.t.filter(function (x) { return x.id === id; })[0];
+    if (!t) return '<p class="text-sm text-muted-foreground">Tontine introuvable.</p>';
+    var mb = membresDe(id), admin = estAdminT(t), tour = tourCourant(id);
+    var payes = cotsDe(id).filter(function (c) { return c.statut === 'paye' && c.tour === tour; });
+    var collecte = payes.reduce(function (s, c) { return s + (c.montant || 0); }, 0);
+    var benef = S.j.filter(function (e) { return e.tontine_id === id && e.type === 'tirage'; })[0];
+    var rows = mb.map(function (m) {
+      var c = cotsDe(id).filter(function (x) { return x.membre_id === m.id && x.tour === tour; })[0];
+      var paye = c && c.statut === 'paye';
+      return '<tr class="border-b border-border"><td class="py-2">' + esc(m.nom) + '</td><td class="py-2">' + esc(m.telephone || '—') + '</td><td class="py-2">' + (paye ? '<span class="text-primary font-medium">Payé</span>' : '<span class="text-muted-foreground">En attente</span>') + '</td><td class="py-2 text-right">' +
+        (admin ? '<button class="btn-cot text-xs px-3 py-2 rounded-md border border-input mr-2" data-m="' + m.id + '" data-c="' + (c ? c.id : '') + '" data-p="' + (paye ? '1' : '0') + '">' + (paye ? 'Annuler' : 'Confirmer') + '</button>' : '') +
+        (!paye ? '<button class="btn-rap text-xs px-2 py-2 rounded-md border border-input" data-m="' + m.id + '">Rappel</button>' : '') + '</td></tr>';
+    }).join('');
+    return '<a href="#/groupes" class="text-sm text-primary">← Mes groupes</a>' +
+      '<div class="mt-3 p-5 rounded-2xl border border-border bg-card"><div class="flex flex-wrap justify-between gap-3"><div><h1 class="text-xl font-bold">' + esc(t.nom) + '</h1><p class="text-sm text-muted-foreground">' + fmt(t.montant) + ' · ' + esc(t.frequence) + ' · ' + mb.length + '/' + t.nb_membres + ' membres</p></div><span class="text-xs px-3 py-1 rounded-full bg-primary/10 text-primary self-start">Tour ' + tour + '</span></div>' +
+      '<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 text-sm"><div><p class="text-muted-foreground">Collecté</p><p class="font-semibold">' + fmt(collecte) + '</p></div><div><p class="text-muted-foreground">Attendu</p><p class="font-semibold">' + fmt(mb.length * t.montant) + '</p></div><div><p class="text-muted-foreground">Payés</p><p class="font-semibold">' + payes.length + '/' + mb.length + '</p></div><div><p class="text-muted-foreground">Bénéficiaire</p><p class="font-semibold">' + (benef ? esc(benef.message.replace('Tirage : ', '')) : '—') + '</p></div></div>' +
+      (admin ? '<div class="flex flex-wrap gap-3 mt-4"><button id="btn-tirage" class="rounded-md h-10 px-4 border border-input text-sm font-medium">Tirer le bénéficiaire</button><button id="btn-wa" class="rounded-md h-10 px-4 gradient-primary text-white text-sm font-semibold">Inviter sur WhatsApp</button></div>' : '') + '</div>' +
+      '<div class="mt-5 p-5 rounded-2xl border border-border bg-card"><h2 class="font-semibold mb-3">Membres</h2>' +
+      (admin ? '<form id="form-membre" class="grid grid-cols-1 sm:grid-cols-4 gap-2 mb-4"><input id="m-nom" required placeholder="Nom" class="rounded-md border border-input bg-transparent px-3 h-10 text-sm"><input id="m-tel" placeholder="WhatsApp" class="rounded-md border border-input bg-transparent px-3 h-10 text-sm"><input id="m-mail" type="email" placeholder="E-mail" class="rounded-md border border-input bg-transparent px-3 h-10 text-sm"><button class="rounded-md h-10 px-4 bg-primary text-white text-sm font-semibold">Ajouter</button></form>' : '') +
+      '<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-muted-foreground border-b border-border"><th class="py-2">Membre</th><th class="py-2">Téléphone</th><th class="py-2">Cotisation</th><th class="py-2"></th></tr></thead><tbody>' + (rows || '<tr><td class="py-3 text-muted-foreground" colspan="4">Aucun membre.</td></tr>') + '</tbody></table></div></div>';
+  }
+
+  function lierGroupe(id) {
+    var t = S.t.filter(function (x) { return x.id === id; })[0];
+    if (!t) return;
+    Array.prototype.forEach.call(document.querySelectorAll('.btn-cot'), function (b) {
+      b.addEventListener('click', function () {
+        var membre = b.getAttribute('data-m'), cot = b.getAttribute('data-c'), paye = b.getAttribute('data-p') === '1';
+        if (paye && cot) { sb.from('cotisations').update({ statut: 'en_attente', paye_le: null }).eq('id', cot).then(function () { recharger(id); }); return; }
+        if (cot) { sb.from('cotisations').update({ statut: 'paye', paye_le: new Date().toISOString() }).eq('id', cot).then(function () { recharger(id); }); return; }
+        sb.from('cotisations').insert({ tontine_id: id, membre_id: membre, tour: tourCourant(id), montant: t.montant, statut: 'paye', paye_le: new Date().toISOString() }).then(function (r) {
+          if (r.error) { message(r.error.message, false); return; }
+          sb.from('journal').insert({ user_id: S.user.id, tontine_id: id, type: 'cotisation', message: 'Cotisation confirmée', montant: t.montant });
+          recharger(id);
+        });
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.btn-rap'), function (b) {
+      b.addEventListener('click', function () { rappelMembre(b.getAttribute('data-m'), t); });
+    });
+    var ti = $('btn-tirage');
+    if (ti) ti.addEventListener('click', function () { tirage(t); });
+    var wa = $('btn-wa');
+    if (wa) wa.addEventListener('click', function () { inviter(t); });
+    var fm = $('form-membre');
+    if (fm) fm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      sb.from('tontine_membres').insert({ tontine_id: id, nom: $('m-nom').value.trim(), telephone: $('m-tel').value.trim() || null, email: $('m-mail').value.trim() || null, position: membresDe(id).length + 1 }).then(function (r) {
+        if (r.error) { message(r.error.message, false); return; }
+        recharger(id);
+      });
+    });
+  }
+
+  function recharger(id) { charger().then(function () { if (id) location.hash = '#/groupe/' + id; rendre(); }); }
+
+  function rappelMembre(membreId, t) {
+    var m = S.m.filter(function (x) { return x.id === membreId; })[0];
+    if (!m) return;
+    var texte = 'Bonjour ' + m.nom + ', petit rappel : votre cotisation de ' + fmt(t.montant) + ' pour la tontine "' + t.nom + '" est en attente. Merci de régler avant la date limite. — TontinePro';
+    var num = (m.telephone || '').replace(/[^0-9]/g, '');
+    window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(texte), '_blank');
+    sb.from('journal').insert({ user_id: S.user.id, tontine_id: t.id, type: 'rappel', message: 'Rappel WhatsApp envoyé à ' + m.nom, montant: 0 });
+  }
+
+  function tirage(t) {
+    var deja = S.j.filter(function (e) { return e.tontine_id === t.id && e.type === 'tirage'; }).map(function (e) { return e.message; });
+    var restants = membresDe(t.id).filter(function (m) { return deja.indexOf('Tirage : ' + m.nom) === -1; });
+    if (!restants.length) { message('Tous les membres ont déjà reçu la cagnotte.', false); return; }
+    var choisi = restants[Math.floor(Math.random() * restants.length)];
+    sb.from('journal').insert({ user_id: S.user.id, tontine_id: t.id, type: 'tirage', message: 'Tirage : ' + choisi.nom, montant: t.montant * membresDe(t.id).length }).then(function () { message('Bénéficiaire : ' + choisi.nom, true); recharger(t.id); });
+  }
+
+  function inviter(t) {
+    var texte = 'Bonjour, je vous invite à rejoindre ma tontine "' + t.nom + '" sur TontinePro. Cotisation : ' + fmt(t.montant) + ' par ' + t.frequence + '. Inscrivez-vous ici : https://tontine-pro-pi.vercel.app/inscription';
+    window.open('https://wa.me/?text=' + encodeURIComponent(texte), '_blank');
+  }
+
+  function vueIndividuelles() {
+    var liste = mesTontines('individuelle');
+    return '<div class="flex items-center justify-between mb-4"><div><h1 class="text-2xl font-bold">Tontines individuelles</h1><p class="text-sm text-muted-foreground">' + liste.length + ' épargne(s)</p></div><button id="btn-indiv" class="rounded-md h-10 px-4 gradient-primary text-white text-sm font-semibold">+ Nouvelle</button></div>' +
+      (liste.length ? '<div class="grid grid-cols-1 md:grid-cols-2 gap-3">' + liste.map(function (t) {
+        var c = cotsDe(t.id).filter(function (x) { return x.statut === 'paye'; }).length;
+        return '<a href="#/individuelle/' + t.id + '" class="block p-4 rounded-2xl border border-border bg-card hover:border-primary"><p class="font-semibold">' + esc(t.nom) + '</p><p class="text-sm text-muted-foreground">' + fmt(t.montant) + ' / ' + esc(t.frequence) + '</p><p class="text-xs text-muted-foreground mt-2">' + c + '/' + (t.nb_paiements || 1) + ' cotisations</p></a>';
+      }).join('') + '</div>' : '<p class="text-sm text-muted-foreground">Aucune tontine individuelle.</p>') +
+      '<div id="form-indiv" class="hidden mt-6 p-5 rounded-2xl border border-border bg-card"><h2 class="font-semibold mb-3">Nouvelle tontine individuelle</h2>' +
+      '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><input id="i-nom" placeholder="Nom du client" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"><input id="i-montant" type="number" min="100" value="500" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"><select id="i-freq" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"><option value="quotidien">Tous les jours</option><option value="hebdomadaire">Chaque semaine</option><option value="mensuel">Chaque mois</option></select><input id="i-nb" type="number" min="2" value="31" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"></div>' +
+      '<button id="i-creer" class="mt-3 rounded-md h-11 px-6 gradient-primary text-white font-semibold text-sm">Créer la tontine</button></div>';
+  }
+
+  function lierIndividuelles() {
+    var b = $('btn-indiv');
+    if (b) b.addEventListener('click', function () { $('form-indiv').classList.remove('hidden'); });
+    var c = $('i-creer');
+    if (c) c.addEventListener('click', function () {
+      var nom = ($('i-nom').value || '').trim() || (S.profil.full_name || S.user.email);
+      sb.from('tontines').insert({ nom: nom, montant: parseInt($('i-montant').value, 10) || 500, frequence: $('i-freq').value, nb_membres: 1, nb_paiements: parseInt($('i-nb').value, 10) || 31, admin_id: S.user.id, type: 'individuelle', statut: 'active', plan: 'Gratuit' }).select().single().then(function (r) {
+        if (r.error) { message(r.error.message, false); return; }
+        sb.from('tontine_membres').insert({ tontine_id: r.data.id, user_id: S.user.id, nom: nom, telephone: S.profil.phone || null, position: 1 }).then(function () { message('Tontine individuelle créée.', true); charger().then(function () { location.hash = '#/individuelle/' + r.data.id; }); });
+      });
+    });
+  }
+
+  function vueIndividuelle(id) {
+    var t = S.t.filter(function (x) { return x.id === id; })[0];
+    if (!t) return '<p class="text-sm text-muted-foreground">Introuvable.</p>';
+    var c = cotsDe(id).filter(function (x) { return x.statut === 'paye'; });
+    var nb = t.nb_paiements || 1;
+    var cases = '';
+    for (var i = 1; i <= nb; i++) {
+      var faite = c.some(function (x) { return x.tour === i; });
+      cases += '<button class="case text-xs h-9 rounded-md border ' + (faite ? 'bg-primary text-white border-primary' : 'border-input') + '" data-t="' + i + '">' + i + '</button>';
+    }
+    var admin = estAdminT(t);
+    return '<a href="#/individuelles" class="text-sm text-primary">← Tontines individuelles</a>' +
+      '<div class="mt-3 p-5 rounded-2xl border border-border bg-card"><h1 class="text-xl font-bold">' + esc(t.nom) + '</h1><p class="text-sm text-muted-foreground">' + fmt(t.montant) + ' / ' + esc(t.frequence) + '</p>' +
+      '<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 text-sm"><div><p class="text-muted-foreground">Versées</p><p class="font-semibold">' + c.length + '/' + nb + '</p></div><div><p class="text-muted-foreground">Total cotisé</p><p class="font-semibold">' + fmt(c.reduce(function (s, x) { return s + x.montant; }, 0)) + '</p></div><div><p class="text-muted-foreground">Vous recevrez</p><p class="font-semibold">' + fmt(Math.max(0, (nb - 1) * t.montant)) + '</p></div><div><p class="text-muted-foreground">Restantes</p><p class="font-semibold">' + (nb - c.length) + '</p></div></div></div>' +
+      '<div class="mt-5 p-5 rounded-2xl border border-border bg-card"><h2 class="font-semibold mb-3">Carnet de cotisation</h2><div class="grid grid-cols-8 sm:grid-cols-10 gap-2">' + cases + '</div>' +
+      (admin ? '<p class="text-xs text-muted-foreground mt-3">Cliquez sur une case pour enregistrer ou annuler une cotisation.</p>' : '') + '</div>' +
+      '<div class="mt-5 p-5 rounded-2xl border border-border bg-card"><h2 class="font-semibold mb-2">Retrait</h2><p class="text-sm text-muted-foreground">' + (c.length < 2 ? 'Vous devez cotiser au moins 2 fois pour demander un retrait.' : 'Vous pouvez demander un retrait depuis « Mon solde & retraits ».') + '</p><a href="#/retraits" class="inline-block mt-3 text-sm text-primary font-medium">Aller aux retraits →</a></div>';
+  }
+
+  function lierIndividuelle(id) {
+    var t = S.t.filter(function (x) { return x.id === id; })[0];
+    if (!t || !estAdminT(t)) return;
+    Array.prototype.forEach.call(document.querySelectorAll('.case'), function (b) {
+      b.addEventListener('click', function () {
+        var tour = parseInt(b.getAttribute('data-t'), 10);
+        var exist = S.c.filter(function (x) { return x.tontine_id === id && x.tour === tour; })[0];
+        if (exist) { sb.from('cotisations').delete().eq('id', exist.id).then(function () { rechargerIndiv(id); }); return; }
+        sb.from('cotisations').insert({ tontine_id: id, membre_id: membresDe(id)[0].id, tour: tour, montant: t.montant, statut: 'paye', paye_le: new Date().toISOString() }).then(function () { rechargerIndiv(id); });
+      });
+    });
+  }
+
+  function rechargerIndiv(id) { charger().then(function () { location.hash = '#/individuelle/' + id; rendre(); }); }
+
+  function vueRetraits() {
+    var payes = S.c.filter(function (c) { return c.statut === 'paye'; });
+    var total = payes.reduce(function (s, c) { return s + c.montant; }, 0);
+    var comm = Math.round(total * (Number(S.cfg.commission_retrait) || 10) / 100);
+    var enAttente = S.r.filter(function (x) { return x.statut === 'en_attente'; });
+    return '<h1 class="text-2xl font-bold mb-4">Mon solde & retraits</h1>' +
+      '<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">' + carte('Solde retirable', fmt(comm)) + carte('En attente', fmt(enAttente.reduce(function (s, x) { return s + x.montant; }, 0))) + carte('Retraits effectués', S.r.filter(function (x) { return x.statut === 'verse'; }).length) + carte('Commission', (S.cfg.commission_retrait || 10) + ' %') + '</div>' +
+      '<div class="mt-6 p-5 rounded-2xl border border-border bg-card"><h2 class="font-semibold mb-3">Nouvelle demande de retrait</h2>' +
+      '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><input id="r-montant" type="number" min="500" placeholder="Montant (FCFA)" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"><select id="r-op" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"><option>MTN MoMo</option><option>Moov Money</option><option>Wave</option></select><input id="r-num" placeholder="Numéro de réception" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"><input id="r-note" placeholder="Motif (facultatif)" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"></div>' +
+      '<button id="r-envoyer" class="mt-3 rounded-md h-11 px-6 gradient-primary text-white font-semibold text-sm">Enregistrer la demande</button>' +
+      '<p class="text-xs text-muted-foreground mt-2">Minimum 500 FCFA · limite quotidienne ' + fmt(S.cfg.limite_retrait) + '. La demande est traitée par un administrateur.</p></div>' +
+      '<div class="mt-5 p-5 rounded-2xl border border-border bg-card"><h2 class="font-semibold mb-3">Historique</h2>' +
+      (S.r.length ? '<table class="w-full text-sm"><thead><tr class="text-left text-muted-foreground border-b border-border"><th class="py-2">Date</th><th class="py-2">Montant</th><th class="py-2">Opérateur</th><th class="py-2">Statut</th></tr></thead><tbody>' + S.r.map(function (x) { return '<tr class="border-b border-border"><td class="py-2">' + dfr(x.created_at) + '</td><td class="py-2">' + fmt(x.montant) + '</td><td class="py-2">' + esc(x.operateur || '—') + '</td><td class="py-2">' + esc(x.statut) + '</td></tr>'; }).join('') + '</tbody></table>' : '<p class="text-sm text-muted-foreground">Aucun retrait pour le moment.</p>') + '</div>';
+  }
+
+  function lierRetraits() {
+    var b = $('r-envoyer');
+    if (!b) return;
+    b.addEventListener('click', function () {
+      var m = parseInt($('r-montant').value, 10) || 0;
+      if (m < 500) { message('Le minimum est de 500 FCFA.', false); return; }
+      sb.from('retraits').insert({ user_id: S.user.id, montant: m, operateur: $('r-op').value, numero: $('r-num').value.trim(), note: $('r-note').value.trim(), statut: 'en_attente' }).then(function (r) {
+        if (r.error) { message(r.error.message, false); return; }
+        sb.from('journal').insert({ user_id: S.user.id, type: 'retrait', message: 'Demande de retrait de ' + fmt(m), montant: m });
+        message('Demande enregistrée.', true); recharger();
+      });
+    });
+  }
+
+  function vueVerification() {
+    var attente = S.c.filter(function (c) { return c.statut !== 'paye'; });
+    var payes = S.c.filter(function (c) { return c.statut === 'paye'; });
+    return '<h1 class="text-2xl font-bold mb-4">Vérification iKeePay</h1>' +
+      '<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">' + carte('Confirmées', payes.length) + carte('En attente', attente.length) + carte('À vérifier', 0) + carte('Total', S.c.length) + '</div>' +
+      '<div class="mt-6 p-5 rounded-2xl border border-border bg-card"><h2 class="font-semibold mb-3">Transactions</h2>' +
+      (S.c.length ? '<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-muted-foreground border-b border-border"><th class="py-2">Membre</th><th class="py-2">Tontine</th><th class="py-2">Montant</th><th class="py-2">Statut</th><th class="py-2"></th></tr></thead><tbody>' + S.c.slice(0, 50).map(function (c) {
+        var m = S.m.filter(function (x) { return x.id === c.membre_id; })[0];
+        var t = S.t.filter(function (x) { return x.id === c.tontine_id; })[0];
+        return '<tr class="border-b border-border"><td class="py-2">' + esc(m ? m.nom : '—') + '</td><td class="py-2">' + esc(t ? t.nom : '—') + '</td><td class="py-2">' + fmt(c.montant) + '</td><td class="py-2">' + (c.statut === 'paye' ? 'Confirmé' : 'En attente') + '</td><td class="py-2 text-right">' + (c.statut === 'paye' ? '' : '<button class="btn-verif text-xs px-3 py-2 rounded-md border border-input" data-c="' + c.id + '">Vérifier</button>') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' : '<p class="text-sm text-muted-foreground">Aucune transaction.</p>') + '</div>';
+  }
+
+  function lierVerification() {
+    Array.prototype.forEach.call(document.querySelectorAll('.btn-verif'), function (b) {
+      b.addEventListener('click', function () {
+        sb.from('cotisations').update({ statut: 'paye', paye_le: new Date().toISOString() }).eq('id', b.getAttribute('data-c')).then(function (r) {
+          if (r.error) { message(r.error.message, false); return; }
+          message('Paiement confirmé.', true); recharger();
+        });
+      });
+    });
+  }
+
+  function vueUtilisateurs() {
+    if (!S.isAdmin) return '<p class="text-sm text-muted-foreground">Section réservée à l\'administrateur.</p>';
+    return '<h1 class="text-2xl font-bold mb-4">Utilisateurs</h1><div id="liste-users" class="p-5 rounded-2xl border border-border bg-card"><p class="text-sm text-muted-foreground">Chargement…</p></div>';
+  }
+
+  function lierUtilisateurs() {
+    if (!S.isAdmin) return;
+    sb.from('profiles').select('*').order('created_at', { ascending: false }).then(function (r) {
+      var box = $('liste-users'); if (!box) return;
+      var rows = r.data || [];
+      box.innerHTML = '<p class="text-sm text-muted-foreground mb-3">' + rows.length + ' compte(s)</p>' +
+        '<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-muted-foreground border-b border-border"><th class="py-2">Nom</th><th class="py-2">Email</th><th class="py-2">Rôle</th><th class="py-2">Inscrit</th></tr></thead><tbody>' +
+        rows.map(function (p) { return '<tr class="border-b border-border"><td class="py-2">' + esc(p.full_name || '—') + '</td><td class="py-2 break-all">' + esc(p.email || '—') + '</td><td class="py-2">' + esc(p.role === 'admin' ? 'Administrateur' : 'Membre') + '</td><td class="py-2">' + dfr(p.created_at) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+    });
+  }
+
+  function vueJournal() {
+    return '<h1 class="text-2xl font-bold mb-4">Journal financier</h1><div class="p-5 rounded-2xl border border-border bg-card">' +
+      (S.j.length ? '<ul class="space-y-3 text-sm">' + S.j.map(function (e) { return '<li class="flex justify-between gap-3 border-b border-border pb-2"><div><p>' + esc(e.message) + '</p><p class="text-xs text-muted-foreground">' + esc(e.type) + ' · ' + dfr(e.created_at) + '</p></div><span class="whitespace-nowrap font-medium">' + fmt(e.montant) + '</span></li>'; }).join('') + '</ul>' : '<p class="text-sm text-muted-foreground">Aucune écriture.</p>') + '</div>';
+  }
+
+  function vueConfiguration() {
+    if (!S.isAdmin) return '<p class="text-sm text-muted-foreground">Section réservée à l\'administrateur.</p>';
+    return '<h1 class="text-2xl font-bold mb-4">Configuration</h1><div class="p-5 rounded-2xl border border-border bg-card grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl">' +
+      '<div class="space-y-2"><label class="text-sm font-medium">Commission au retrait (%)</label><input id="c-com" type="number" step="0.5" value="' + (S.cfg.commission_retrait || 10) + '" class="w-full rounded-md border border-input bg-transparent px-3 h-11"></div>' +
+      '<div class="space-y-2"><label class="text-sm font-medium">Limite de retrait (FCFA)</label><input id="c-lim" type="number" value="' + (S.cfg.limite_retrait || 200000) + '" class="w-full rounded-md border border-input bg-transparent px-3 h-11"></div>' +
+      '<div class="space-y-2"><label class="text-sm font-medium">Prix Standard</label><input id="c-std" type="number" value="' + (S.cfg.prix_standard || 500) + '" class="w-full rounded-md border border-input bg-transparent px-3 h-11"></div>' +
+      '<div class="space-y-2"><label class="text-sm font-medium">Prix Premium</label><input id="c-pem" type="number" value="' + (S.cfg.prix_premium || 1500) + '" class="w-full rounded-md border border-input bg-transparent px-3 h-11"></div>' +
+      '<div class="sm:col-span-2"><button id="c-save" class="rounded-md h-11 px-6 gradient-primary text-white font-semibold">Enregistrer</button></div></div>';
+  }
+
+  function lierConfiguration() {
+    var b = $('c-save'); if (!b) return;
+    b.addEventListener('click', function () {
+      var d = { commission_retrait: Number($('c-com').value), limite_retrait: parseInt($('c-lim').value, 10), prix_standard: parseInt($('c-std').value, 10), prix_premium: parseInt($('c-pem').value, 10) };
+      sb.from('config_plateforme').update(d).eq('id', true).then(function (r) { if (r.error) { message(r.error.message, false); return; } message('Configuration enregistrée.', true); charger().then(rendre); });
+    });
+  }
+
+  function vueRappels() {
+    var retard = S.c.filter(function (c) { return c.statut !== 'paye'; });
+    return '<h1 class="text-2xl font-bold mb-1">Rappels WhatsApp</h1><p class="text-sm text-muted-foreground mb-4">Membres en retard de cotisation.</p>' +
+      '<div class="p-5 rounded-2xl border border-border bg-card">' +
+      (retard.length ? '<ul class="space-y-2 text-sm">' + retard.map(function (c) {
+        var m = S.m.filter(function (x) { return x.id === c.membre_id; })[0];
+        var t = S.t.filter(function (x) { return x.id === c.tontine_id; })[0];
+        return '<li class="flex flex-wrap justify-between items-center gap-2 border-b border-border pb-2"><span>' + esc(m ? m.nom : '—') + ' · ' + esc(t ? t.nom : '—') + ' · tour ' + c.tour + '</span><button class="btn-relance text-xs px-3 py-2 rounded-md border border-input" data-m="' + c.membre_id + '" data-t="' + c.tontine_id + '">Relancer</button></li>';
+      }).join('') + '</ul>' : '<p class="text-sm text-muted-foreground">Aucun retard détecté.</p>') + '</div>';
+  }
+
+  function lierRappels() {
+    Array.prototype.forEach.call(document.querySelectorAll('.btn-relance'), function (b) {
+      b.addEventListener('click', function () {
+        var t = S.t.filter(function (x) { return x.id === b.getAttribute('data-t'); })[0];
+        rappelMembre(b.getAttribute('data-m'), t);
+      });
+    });
+  }
+
+  function vueProfil() {
+    return '<h1 class="text-2xl font-bold mb-4">Mon profil</h1><div class="p-5 rounded-2xl border border-border bg-card max-w-xl space-y-3">' +
+      '<div class="space-y-2"><label class="text-sm font-medium">Nom complet</label><input id="p-nom" value="' + esc(S.profil.full_name || '') + '" class="w-full rounded-md border border-input bg-transparent px-3 h-11"></div>' +
+      '<div class="space-y-2"><label class="text-sm font-medium">Téléphone</label><input id="p-tel" value="' + esc(S.profil.phone || '') + '" class="w-full rounded-md border border-input bg-transparent px-3 h-11"></div>' +
+      '<div class="space-y-2"><label class="text-sm font-medium">Email</label><input value="' + esc(S.user.email) + '" disabled class="w-full rounded-md border border-input bg-muted px-3 h-11"></div>' +
+      '<div class="space-y-2"><label class="text-sm font-medium">Rôle</label><input value="' + (S.isAdmin ? 'Super-Admin' : 'Membre') + '" disabled class="w-full rounded-md border border-input bg-muted px-3 h-11"></div>' +
+      '<button id="p-save" class="rounded-md h-11 px-6 gradient-primary text-white font-semibold">Enregistrer</button></div>';
+  }
+
+  function lierProfil() {
+    var b = $('p-save'); if (!b) return;
+    b.addEventListener('click', function () {
+      sb.from('profiles').update({ full_name: $('p-nom').value.trim(), phone: $('p-tel').value.trim() }).eq('id', S.user.id).then(function (r) {
+        if (r.error) { message(r.error.message, false); return; }
+        S.profil.full_name = $('p-nom').value.trim(); S.profil.phone = $('p-tel').value.trim();
+        message('Profil enregistré.', true); dessinerMenu();
+      });
+    });
+  }
+
+  function vueCalendrier() {
+    var lignes = [];
+    mesTontines('groupe').forEach(function (t) { lignes.push({ nom: t.nom, date: t.date_debut, freq: t.frequence, montant: t.montant }); });
+    return '<h1 class="text-2xl font-bold mb-4">Calendrier des tours</h1><div class="p-5 rounded-2xl border border-border bg-card">' +
+      (lignes.length ? '<ul class="space-y-2 text-sm">' + lignes.map(function (l) { return '<li class="flex justify-between border-b border-border pb-2"><span>' + esc(l.nom) + ' · ' + esc(l.freq) + '</span><span class="text-muted-foreground">' + dfr(l.date) + ' · ' + fmt(l.montant) + '</span></li>'; }).join('') + '</ul>' : '<p class="text-sm text-muted-foreground">Aucun tour planifié.</p>') + '</div>';
+  }
+
+  function vueRapports() {
+    var payes = S.c.filter(function (c) { return c.statut === 'paye'; });
+    var total = payes.reduce(function (s, c) { return s + c.montant; }, 0);
+    return '<h1 class="text-2xl font-bold mb-4">Rapports financiers</h1><div class="grid grid-cols-2 lg:grid-cols-4 gap-3">' + carte('Total cotisé', fmt(total)) + carte('Paiements', payes.length) + carte('Commissions', fmt(Math.round(total * (S.cfg.commission_retrait || 10) / 100))) + carte('Retraits', S.r.length) + '</div>';
+  }
+
+  function vueAnnuaire() {
+    return '<h1 class="text-2xl font-bold mb-4">Annuaire des membres</h1><div class="p-5 rounded-2xl border border-border bg-card"><input id="a-q" placeholder="Rechercher par nom ou téléphone" class="w-full rounded-md border border-input bg-transparent px-3 h-11 text-sm mb-3"><div id="a-res"></div></div>';
+  }
+
+  function lierAnnuaire() {
+    var q = $('a-q'); if (!q) return;
+    var afficher = function () {
+      var v = q.value.trim().toLowerCase();
+      var liste = S.m.filter(function (m) { return !v || (m.nom || '').toLowerCase().indexOf(v) >= 0 || (m.telephone || '').indexOf(v) >= 0; });
+      $('a-res').innerHTML = '<p class="text-sm text-muted-foreground mb-2">' + liste.length + ' membre(s)</p>' + liste.slice(0, 50).map(function (m) { return '<div class="flex justify-between border-b border-border py-2 text-sm"><span>' + esc(m.nom) + '</span><span class="text-muted-foreground">' + esc(m.telephone || '—') + '</span></div>'; }).join('');
+    };
+    q.addEventListener('input', afficher); afficher();
+  }
+
+  function vueAide() {
+    return '<h1 class="text-2xl font-bold mb-4">Aide & tutoriels</h1><div class="p-5 rounded-2xl border border-border bg-card space-y-3 text-sm"><p><strong>Créer votre première tontine</strong> — Groupes → + Nouvelle tontine, puis les 3 étapes.</p><p><strong>Inviter et gérer les membres</strong> — ouvrez le groupe, ajoutez les membres et utilisez « Inviter sur WhatsApp ».</p><p><strong>Enregistrer les cotisations</strong> — dans le groupe, bouton « Confirmer » sur chaque membre.</p><p><strong>Effectuer un versement</strong> — Mon solde & retraits, puis « Enregistrer la demande ».</p></div>';
+  }
+
+  function vueRevenus() {
+    if (!S.isAdmin) return '<p class="text-sm text-muted-foreground">Section réservée à l\'administrateur.</p>';
+    var payes = S.c.filter(function (c) { return c.statut === 'paye'; });
+    var total = payes.reduce(function (s, c) { return s + c.montant; }, 0);
+    return '<h1 class="text-2xl font-bold mb-4">Revenus</h1><div class="grid grid-cols-2 lg:grid-cols-4 gap-3">' + carte('Montant total', fmt(total)) + carte('Commissions', fmt(Math.round(total * (S.cfg.commission_retrait || 10) / 100))) + carte('Transactions', payes.length) + carte('Retraits en attente', S.r.filter(function (x) { return x.statut === 'en_attente'; }).length) + '</div>';
+  }
+
+  function vueNotifications() {
+    var options = mesTontines('groupe').map(function (t) { return '<option value="' + t.id + '">' + esc(t.nom) + '</option>'; }).join('');
+    return '<h1 class="text-2xl font-bold mb-1">Notifications</h1><p class="text-sm text-muted-foreground mb-4">Envoyez un message aux membres par e-mail ou par WhatsApp.</p>' +
+      '<div class="p-5 rounded-2xl border border-border bg-card space-y-3 max-w-2xl">' +
+      '<div class="space-y-2"><label class="text-sm font-medium">Groupe</label><select id="n-tontine" class="w-full rounded-md border border-input bg-transparent px-3 h-11 text-sm">' + (options || '<option value="">Aucun groupe</option>') + '</select></div>' +
+      '<div class="space-y-2"><label class="text-sm font-medium">Destinataires</label><select id="n-cible" class="w-full rounded-md border border-input bg-transparent px-3 h-11 text-sm"><option value="tous">Tous les membres</option><option value="retard">Membres en retard</option></select></div>' +
+      '<div class="space-y-2"><label class="text-sm font-medium">Message</label><textarea id="n-texte" rows="4" class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm">Bonjour, votre cotisation est attendue. Merci de régler avant la prochaine échéance. — TontinePro</textarea></div>' +
+      '<div class="flex flex-wrap gap-3"><button id="n-wa" class="rounded-md h-11 px-5 gradient-primary text-white font-semibold text-sm">Envoyer par WhatsApp</button><button id="n-mail" class="rounded-md h-11 px-5 border border-input font-semibold text-sm">Envoyer par e-mail</button></div>' +
+      '<p id="n-info" class="text-xs text-muted-foreground"></p></div>' +
+      '<div id="n-liste" class="mt-5"></div>';
+  }
+
+  function destinataires() {
+    var tid = ($('n-tontine') || {}).value;
+    var cible = ($('n-cible') || {}).value;
+    if (!tid) return [];
+    var mb = membresDe(tid);
+    if (cible === 'retard') {
+      var tour = tourCourant(tid);
+      var enRetard = cotsDe(tid).filter(function (c) { return c.tour === tour && c.statut !== 'paye'; }).map(function (c) { return c.membre_id; });
+      mb = mb.filter(function (m) { return enRetard.indexOf(m.id) !== -1 || !cotsDe(tid).some(function (c) { return c.membre_id === m.id && c.tour === tour; }); });
+    }
+    return mb;
+  }
+
+  function lierNotifications() {
+    var envoyer = function (canal) {
+      var texte = $('n-texte').value.trim();
+      var liste = destinataires();
+      var box = $('n-liste');
+      if (!liste.length) { message('Aucun destinataire.', false); return; }
+      box.innerHTML = '<div class="p-5 rounded-2xl border border-border bg-card"><p class="text-sm mb-3">' + liste.length + ' destinataire(s) — ouvrez chaque envoi :</p><div class="space-y-2">' +
+        liste.map(function (m, i) {
+          var lien = '';
+          if (canal === 'wa') { var num = (m.telephone || '').replace(/[^0-9]/g, ''); lien = 'https://wa.me/' + num + '?text=' + encodeURIComponent(texte.replace(/\{nom\}/g, m.nom)); }
+          else { lien = 'mailto:' + (m.email || '') + '?subject=' + encodeURIComponent('TontinePro — information') + '&body=' + encodeURIComponent(texte.replace(/\{nom\}/g, m.nom)); }
+          return '<div class="flex items-center justify-between gap-3 border-b border-border pb-2"><span class="text-sm">' + esc(m.nom) + (m.email || m.telephone ? '' : ' <span class="text-xs text-muted-foreground">(sans coordonnée)</span>') + '</span><a href="' + lien + '" target="_blank" rel="noopener" class="text-xs font-semibold px-3 py-2 rounded-md border border-input">Envoyer</a></div>';
+        }).join('') + '</div></div>';
+      var tid = $('n-tontine').value;
+      sb.from('journal').insert({ user_id: S.user.id, tontine_id: tid, type: 'notification', message: 'Notification ' + (canal === 'wa' ? 'WhatsApp' : 'e-mail') + ' préparée pour ' + liste.length + ' membre(s)', montant: 0 });
+      var info = $('n-info'); if (info) info.textContent = canal === 'wa' ? 'Chaque bouton ouvre WhatsApp avec le message prérempli.' : 'Chaque bouton ouvre votre application de messagerie avec l\'e-mail prérempli.';
+    };
+    var a = $('n-wa'); if (a) a.addEventListener('click', function () { envoyer('wa'); });
+    var b = $('n-mail'); if (b) b.addEventListener('click', function () { envoyer('mail'); });
+  }
+
+  function rendre() {
+    var h = (location.hash || '#/tableau').replace('#', '');
+    var parts = h.split('/').filter(Boolean);
+    var route = '/' + (parts[0] || 'tableau');
+    var id = parts[1];
+    var html = '', apres = null;
+    if (route === '/tableau') { html = vueTableau(); }
+    else if (route === '/revenus') { html = vueRevenus(); }
+    else if (route === '/groupes') { html = vueGroupes(); }
+    else if (route === '/nouvelle') { html = vueNouvelle(); apres = lierNouvelle; }
+    else if (route === '/groupe') { html = vueGroupe(id); apres = function () { lierGroupe(id); }; }
+    else if (route === '/individuelles') { html = vueIndividuelles(); apres = lierIndividuelles; }
+    else if (route === '/individuelle') { html = vueIndividuelle(id); apres = function () { lierIndividuelle(id); }; }
+    else if (route === '/retraits') { html = vueRetraits(); apres = lierRetraits; }
+    else if (route === '/verification') { html = vueVerification(); apres = lierVerification; }
+    else if (route === '/utilisateurs') { html = vueUtilisateurs(); apres = lierUtilisateurs; }
+    else if (route === '/journal') { html = vueJournal(); }
+    else if (route === '/configuration') { html = vueConfiguration(); apres = lierConfiguration; }
+    else if (route === '/rappels') { html = vueRappels(); apres = lierRappels; }
+    else if (route === '/notifications') { html = vueNotifications(); apres = lierNotifications; }
+    else if (route === '/profil') { html = vueProfil(); apres = lierProfil; }
+    else if (route === '/calendrier') { html = vueCalendrier(); }
+    else if (route === '/rapports') { html = vueRapports(); }
+    else if (route === '/annuaire') { html = vueAnnuaire(); apres = lierAnnuaire; }
+    else if (route === '/aide') { html = vueAide(); }
+    else { html = '<p class="text-sm text-muted-foreground">Page introuvable.</p>'; }
+    $('vue').innerHTML = html;
+    dessinerMenu();
+    if (apres) apres();
+  }
 
   document.addEventListener('DOMContentLoaded', function () {
     sb.auth.getSession().then(function (r) {
       if (!r.data.session) { window.location.href = '/connexion'; return; }
-      etat.user = r.data.session.user;
-      var meta = etat.user.user_metadata || {};
-      sb.from('profiles').select('*').eq('id', etat.user.id).maybeSingle().then(function (p) {
-        etat.profil = p.data || {};
-        $('app-hello').textContent = 'Bonjour ' + (etat.profil.full_name || meta.full_name || '') + ' — gérez vos groupes et vos cotisations.';
-        chargerTontines();
+      S.user = r.data.session.user;
+      sb.from('profiles').select('*').eq('id', S.user.id).maybeSingle().then(function (p) {
+        S.profil = p.data || {};
+        S.isAdmin = S.profil.role === 'admin';
+        charger().then(rendre);
       });
     });
-    $('form-tontine').addEventListener('submit', creerTontine);
-    $('retour').addEventListener('click', function () { window.location.hash = ''; });
-    window.addEventListener('hashchange', router);
+    window.addEventListener('hashchange', rendre);
+    var b = $('btn-deconnexion');
+    if (b) b.addEventListener('click', function () { sb.auth.signOut().then(function () { window.location.href = '/'; }); });
+    var sel = $('menu-mobile');
+    if (sel) sel.addEventListener('change', function () { location.hash = sel.value; });
   });
-
-  function router() {
-    var h = window.location.hash || '';
-    if (h.indexOf('#t/') === 0) { ouvrirTontine(h.slice(3)); }
-    else { $('vue-detail').classList.add('hidden'); $('vue-liste').classList.remove('hidden'); }
-  }
-
-  function chargerTontines() {
-    sb.from('tontines').select('*').order('created_at', { ascending: false }).then(function (r) {
-      etat.tontines = r.data || [];
-      var box = $('liste-tontines');
-      if (!etat.tontines.length) { box.innerHTML = '<p class="text-sm text-muted-foreground">Aucun groupe pour le moment. Créez votre première tontine ci-dessus.</p>'; router(); return; }
-      box.innerHTML = '';
-      etat.tontines.forEach(function (t) {
-        var a = document.createElement('a');
-        a.href = '#t/' + t.id;
-        a.className = 'block p-5 rounded-2xl border border-border bg-card hover:border-primary transition-colors';
-        a.innerHTML = '<div class="flex items-start justify-between gap-3"><div><p class="font-semibold text-lg">' + t.nom + '</p><p class="text-sm text-muted-foreground">' + fmt(t.montant) + ' · ' + t.frequence + '</p></div><span class="text-xs px-2 py-1 rounded-full bg-primary/10 text-primary">' + (t.statut === 'active' ? 'Active' : t.statut) + '</span></div><p class="text-sm text-muted-foreground mt-3">' + t.nb_membres + ' membres prévus</p>';
-        box.appendChild(a);
-      });
-      router();
-    });
-  }
-
-  function creerTontine(e) {
-    e.preventDefault();
-    var d = {
-      nom: $('nom').value.trim(),
-      montant: parseInt($('montant').value, 10) || 5000,
-      nb_membres: parseInt($('nb').value, 10) || 10,
-      frequence: $('freq').value,
-      admin_id: etat.user.id
-    };
-    sb.from('tontines').insert(d).select().single().then(function (r) {
-      if (r.error) { msg('msg-tontine', r.error.message, false); return; }
-      var nomAdmin = etat.profil.full_name || (etat.user.user_metadata || {}).full_name || etat.user.email;
-      sb.from('tontine_membres').insert({ tontine_id: r.data.id, user_id: etat.user.id, nom: nomAdmin, telephone: etat.profil.phone || null, position: 1 }).then(function () {
-        msg('msg-tontine', 'Tontine créée.', true);
-        $('form-tontine').reset();
-        chargerTontines();
-        window.location.hash = '#t/' + r.data.id;
-      });
-    });
-  }
-
-  function tourCourant() {
-    var max = 0;
-    etat.tours.forEach(function (t) { if (t.numero > max) max = t.numero; });
-    return max + 1;
-  }
-
-  function ouvrirTontine(id) {
-    $('vue-liste').classList.add('hidden');
-    $('vue-detail').classList.remove('hidden');
-    sb.from('tontines').select('*').eq('id', id).single().then(function (r) {
-      if (r.error) { $('d-nom').textContent = 'Tontine introuvable'; return; }
-      etat.tontine = r.data;
-      etat.estAdmin = (r.data.admin_id === etat.user.id);
-      $('d-nom').textContent = r.data.nom;
-      $('d-infos').textContent = fmt(r.data.montant) + ' · ' + r.data.frequence + ' · ' + r.data.nb_membres + ' membres';
-      Promise.all([
-        sb.from('tontine_membres').select('*').eq('tontine_id', id).order('position'),
-        sb.from('cotisations').select('*').eq('tontine_id', id),
-        sb.from('tours').select('*').eq('tontine_id', id).order('numero')
-      ]).then(function (res) {
-        etat.membres = res[0].data || [];
-        etat.cotisations = res[1].data || [];
-        etat.tours = res[2].data || [];
-        rendreDetail();
-      });
-    });
-  }
-
-  function rendreDetail() {
-    var admin = !!etat.estAdmin;
-    var tour = tourCourant();
-    $('d-tour').textContent = 'Tour ' + tour;
-    var duTour = etat.cotisations.filter(function (c) { return c.tour === tour; });
-    var payes = duTour.filter(function (c) { return c.statut === 'paye'; });
-    var collecte = payes.reduce(function (s, c) { return s + c.montant; }, 0);
-    $('d-collecte').textContent = fmt(collecte);
-    $('d-attendu').textContent = fmt(etat.membres.length * (etat.tontine.montant || 0));
-    $('d-payes').textContent = payes.length + ' / ' + etat.membres.length;
-    var dernier = etat.tours.length ? etat.tours[etat.tours.length - 1] : null;
-    var nomBenef = '—';
-    if (dernier) { var m = etat.membres.filter(function (x) { return x.id === dernier.beneficiaire_id; })[0]; if (m) nomBenef = m.nom; }
-    $('d-benef').textContent = nomBenef;
-
-    var tb = $('d-membres'); tb.innerHTML = '';
-    etat.membres.forEach(function (m) {
-      var cot = duTour.filter(function (c) { return c.membre_id === m.id; })[0];
-      var paye = cot && cot.statut === 'paye';
-      var tr = document.createElement('tr'); tr.className = 'border-b border-border';
-      var rappel = (!admin || paye) ? '<span class="text-xs text-muted-foreground">—</span>' :
-        '<div class="flex gap-2"><button data-r="wa" data-id="' + m.id + '" class="btn-rap text-xs font-semibold px-2 py-2 rounded-md border border-input">WhatsApp</button>' +
-        (m.email ? '<button data-r="mail" data-id="' + m.id + '" class="btn-rap text-xs font-semibold px-2 py-2 rounded-md border border-input">E-mail</button>' : '') + '</div>';
-      tr.innerHTML = '<td class="py-2">' + m.nom + '</td><td class="py-2">' + (m.telephone || '—') + '</td><td class="py-2">' + (paye ? '<span class="text-primary font-medium">Payé</span>' : '<span class="text-muted-foreground">En attente</span>') + '</td>' +
-        '<td class="py-2">' + rappel + '</td>' +
-        (admin ? '<td class="py-2 text-right"><button data-m="' + m.id + '" data-c="' + (cot ? cot.id : '') + '" data-p="' + (paye ? '1' : '0') + '" class="btn-cot text-xs font-semibold px-3 py-2 rounded-md border border-input">' + (paye ? 'Annuler' : 'Confirmer réception') + '</button></td>' : '<td></td>');
-      tb.appendChild(tr);
-    });
-    Array.prototype.forEach.call(document.querySelectorAll('.btn-rap'), function (b) {
-      b.addEventListener('click', function () { relancer(b.getAttribute('data-id'), b.getAttribute('data-r')); });
-    });
-    Array.prototype.forEach.call(document.querySelectorAll('.btn-cot'), function (b) {
-      b.addEventListener('click', function () { basculerCotisation(b.getAttribute('data-m'), b.getAttribute('data-c'), b.getAttribute('data-p') === '1'); });
-    });
-
-    var ul = $('d-tours');
-    if (!etat.tours.length) { ul.innerHTML = '<li>Aucun tour terminé.</li>'; }
-    else {
-      ul.innerHTML = etat.tours.map(function (t) {
-        var m = etat.membres.filter(function (x) { return x.id === t.beneficiaire_id; })[0];
-        return '<li>Tour ' + t.numero + ' — bénéficiaire : <strong>' + (m ? m.nom : '—') + '</strong></li>';
-      }).join('');
-    }
-    $('btn-tirage').style.display = admin ? '' : 'none';
-    $('btn-whatsapp').style.display = admin ? '' : 'none';
-    $('form-membre').style.display = admin ? '' : 'none';
-    if (admin) { $('btn-tirage').onclick = tirage; $('btn-whatsapp').onclick = inviterWhatsApp; $('form-membre').onsubmit = ajouterMembre; }
-  }
-
-  function basculerCotisation(membreId, cotId, paye) {
-    var tour = tourCourant();
-    if (paye && cotId) {
-      sb.from('cotisations').update({ statut: 'en_attente', paye_le: null }).eq('id', cotId).then(function () { rafraichir(); });
-      return;
-    }
-    if (cotId) {
-      sb.from('cotisations').update({ statut: 'paye', paye_le: new Date().toISOString() }).eq('id', cotId).then(function () { rafraichir(); });
-    } else {
-      sb.from('cotisations').insert({ tontine_id: etat.tontine.id, membre_id: membreId, tour: tour, montant: etat.tontine.montant, statut: 'paye', paye_le: new Date().toISOString() }).then(function (r) {
-        if (r.error) { msg('d-message', r.error.message, false); return; }
-        rafraichir();
-      });
-    }
-  }
-
-  function rafraichir() { ouvrirTontine(etat.tontine.id); }
-
-  function relancer(membreId, canal) {
-    var m = etat.membres.filter(function (x) { return x.id === membreId; })[0];
-    if (!m) return;
-    var tour = tourCourant();
-    var texte = 'Bonjour ' + m.nom + ', petit rappel : votre cotisation de ' + fmt(etat.tontine.montant) + ' pour la tontine "' + etat.tontine.nom + '" (tour ' + tour + ') est en attente. Merci de régler avant la date limite. — TontinePro';
-    if (canal === 'mail') {
-      window.location.href = 'mailto:' + m.email + '?subject=' + encodeURIComponent('Rappel de cotisation — ' + etat.tontine.nom) + '&body=' + encodeURIComponent(texte);
-      return;
-    }
-    var num = (m.telephone || '').replace(/[^0-9]/g, '');
-    window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(texte), '_blank');
-  }
-
-  function ajouterMembre(e) {
-    e.preventDefault();
-    var nom = $('m-nom').value.trim();
-    if (!nom) return;
-    var tel = $('m-tel').value.trim();
-    var mail = ($('m-email') || {}).value ? $('m-email').value.trim() : '';
-    sb.from('tontine_membres').insert({ tontine_id: etat.tontine.id, nom: nom, telephone: tel || null, email: mail || null, position: etat.membres.length + 1 }).then(function (r) {
-      if (r.error) { msg('d-message', r.error.message, false); return; }
-      $('m-nom').value = ''; $('m-tel').value = ''; if ($('m-email')) $('m-email').value = '';
-      rafraichir();
-    });
-  }
-
-  function tirage() {
-    var dejaGagnes = etat.tours.map(function (t) { return t.beneficiaire_id; });
-    var restants = etat.membres.filter(function (m) { return dejaGagnes.indexOf(m.id) === -1; });
-    if (!restants.length) { msg('d-message', 'Tous les membres ont déjà reçu la cagnotte.', false); return; }
-    var choisi = restants[Math.floor(Math.random() * restants.length)];
-    sb.from('tours').insert({ tontine_id: etat.tontine.id, numero: tourCourant(), beneficiaire_id: choisi.id, statut: 'termine' }).then(function (r) {
-      if (r.error) { msg('d-message', r.error.message, false); return; }
-      msg('d-message', 'Bénéficiaire du tour : ' + choisi.nom, true);
-      rafraichir();
-    });
-  }
-
-  function inviterWhatsApp() {
-    var t = etat.tontine;
-    var texte = 'Bonjour, je vous invite à rejoindre ma tontine "' + t.nom + '" sur TontinePro. Cotisation : ' + fmt(t.montant) + ' par ' + t.frequence + '. Inscrivez-vous ici : https://tontine-pro-pi.vercel.app/inscription';
-    var tel = etat.membres.filter(function (m) { return m.telephone; })[0];
-    var num = tel && tel.telephone ? tel.telephone.replace(/[^0-9]/g, '') : '';
-    window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(texte), '_blank');
-  }
 })();
