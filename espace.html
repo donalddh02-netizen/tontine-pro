@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mon espace — TontinePro</title>
+<meta name="description" content="Votre compte TontinePro.">
+<meta name="theme-color" content="#27684a">
+<link rel="icon" href="/assets/favicon-48.png" sizes="48x48" type="image/png"><link rel="icon" href="/assets/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<div class="min-h-screen flex flex-col bg-background">
+<header class="sticky top-0 z-50 w-full border-b border-border bg-background/80 backdrop-blur-md" style=""><div class="mx-auto max-w-7xl px-4 sm:px-6"><div class="flex h-16 items-center justify-between"><a class="flex items-center gap-2" href="/"><img src="/assets/logo.png" alt="TontinePro" class="h-9 w-9 object-contain"><span class="text-xl font-bold tracking-tight">Tontine<span class="text-primary">Pro</span></span></a><nav class="hidden md:flex items-center gap-1"><a class="px-4 py-2 rounded-lg text-sm font-medium transition-colors text-muted-foreground hover:text-foreground hover:bg-muted" href="/">Accueil</a><a class="px-4 py-2 rounded-lg text-sm font-medium transition-colors text-muted-foreground hover:text-foreground hover:bg-muted" href="/tarifs">Tarifs</a><a class="px-4 py-2 rounded-lg text-sm font-medium transition-colors text-muted-foreground hover:text-foreground hover:bg-muted" href="/a-propos">À propos</a><a class="px-4 py-2 rounded-lg text-sm font-medium transition-colors text-muted-foreground hover:text-foreground hover:bg-muted" href="/faq">FAQ</a><a class="px-4 py-2 rounded-lg text-sm font-medium transition-colors text-muted-foreground hover:text-foreground hover:bg-muted" href="/contact">Contact</a></nav><div class="hidden md:flex items-center gap-2"><a href="/connexion"><button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 hover:bg-accent hover:text-accent-foreground px-4 py-2 h-10">Se connecter</button></a><a href="/inscription"><button class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 bg-primary shadow hover:bg-primary/90 px-4 py-2 h-10 gradient-primary text-white">Créer ma tontine</button></a></div><button class="md:hidden p-2 rounded-lg hover:bg-muted" aria-label="Menu"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-menu h-6 w-6"><line x1="4" x2="20" y1="12" y2="12"></line><line x1="4" x2="20" y1="6" y2="6"></line><line x1="4" x2="20" y1="18" y2="18"></line></svg></button></div></div></header>
+<main class="flex-1">
+<div class="mx-auto max-w-7xl px-4 sm:px-6 py-6">
+<div class="grid grid-cols-1 lg:grid-cols-[230px_1fr] gap-6">
+<aside class="lg:sticky lg:top-20 lg:self-start">
+<div class="p-3 rounded-2xl border border-border bg-card">
+<p class="text-xs font-semibold text-muted-foreground px-2 mb-2">PLATEFORME</p>
+<nav id="menu-principal" class="space-y-1 text-sm"></nav>
+<p class="text-xs font-semibold text-muted-foreground px-2 mt-4 mb-2">OUTILS</p>
+<nav id="menu-outils" class="space-y-1 text-sm"></nav>
+<p class="text-xs font-semibold text-muted-foreground px-2 mt-4 mb-2">COMPTE</p>
+<nav id="menu-compte" class="space-y-1 text-sm"></nav>
+<div class="mt-4 pt-3 border-t border-border">
+<p class="text-xs text-muted-foreground px-2" id="menu-user">—</p>
+<button id="btn-deconnexion" class="mt-2 w-full text-left px-2 py-2 rounded-lg text-sm text-destructive hover:bg-muted">Déconnexion</button>
+</div>
+</div>
+</aside>
+<div class="min-w-0">
+<div class="lg:hidden mb-4">
+<select id="menu-mobile" class="w-full rounded-md border border-input bg-transparent px-3 h-11 text-base"></select>
+</div>
+<div id="vue"><p class="text-sm text-muted-foreground">Chargement…</p></div>
+</div>
+</div>
+</div>
+</main>
+<footer class="border-t border-border bg-muted/30"><div class="mx-auto max-w-7xl px-4 sm:px-6 py-12"><div class="grid grid-cols-1 md:grid-cols-4 gap-8"><div class="space-y-3"><a class="flex items-center gap-2" href="/"><img src="/assets/logo.png" alt="TontinePro" class="h-8 w-8 object-contain"><span class="text-lg font-bold">Tontine<span class="text-primary">Pro</span></span></a><p class="text-sm text-muted-foreground leading-relaxed">La plateforme moderne pour gérer vos tontines et associations d'épargne en toute transparence.</p></div><div><h3 class="font-semibold mb-3 text-sm">Produit</h3><ul class="space-y-2 text-sm text-muted-foreground"><li><a class="hover:text-primary" href="/tarifs">Tarifs</a></li><li><a class="hover:text-primary" href="/a-propos">À propos</a></li><li><a class="hover:text-primary" href="/faq">FAQ</a></li><li><a class="hover:text-primary" href="/contact">Contact</a></li><li><a class="hover:text-primary" href="/compte">Mon espace</a></li></ul></div><div><h3 class="font-semibold mb-3 text-sm">Légal</h3><ul class="space-y-2 text-sm text-muted-foreground"><li><a class="hover:text-primary" href="/conditions">Conditions d'utilisation</a></li><li><a class="hover:text-primary" href="/confidentialite">Confidentialité</a></li></ul></div><div><h3 class="font-semibold mb-3 text-sm">Contact</h3><ul class="space-y-2 text-sm text-muted-foreground"><li class="flex items-center gap-2"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-mail h-4 w-4"><rect width="20" height="16" x="2" y="4" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg> contact@tontinepro.com</li><li class="flex items-center gap-2"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-phone h-4 w-4"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg> +229 00 00 00 00</li><li><a href="https://wa.me/22900000000?text=Bonjour%20TontinePro%2C%20je%20souhaite%20des%20informations%20sur%20la%20gestion%20de%20ma%20tontine." target="_blank" rel="noopener noreferrer" class="flex items-center gap-2 hover:text-primary"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-message-circle h-4 w-4"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path></svg> WhatsApp</a></li></ul></div></div><div class="mt-10 pt-6 border-t border-border text-center text-sm text-muted-foreground">© 2026 TontinePro — Gérez vos tontines en toute confiance. Fait avec ❤️ au Bénin.</div></div></footer>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/assets/config.js"></script>
+<script src="/assets/client.js"></script>
+<script src="/assets/app.js"></script>
+<script src="/assets/script.js"></script>
+<script src="/assets/nav.js"></script>
+</body>
+</html>

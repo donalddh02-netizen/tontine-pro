@@ -13,7 +13,7 @@
     if (!lien) return;
     var boite = lien.parentElement;
     if (session) {
-      boite.innerHTML = '<a href="/app"><button class="' + bouton + 'hover:bg-muted">Mes tontines</button></a>' +
+      boite.innerHTML = '<a href="/espace"><button class="' + bouton + 'hover:bg-muted">Mes tontines</button></a>' +
         '<a href="/compte"><button class="' + bouton + 'gradient-primary text-white font-semibold">Mon compte</button></a>';
     } else {
       boite.innerHTML = '<a href="/connexion"><button class="' + bouton + 'hover:bg-muted">Se connecter</button></a>' +
