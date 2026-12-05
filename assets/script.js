@@ -2,7 +2,14 @@
 (function () {
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('/sw.js').catch(function () {});
+      navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(function (reg) {
+        reg.update();
+        var deja = false;
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          if (deja) return; deja = true;
+          window.location.reload();
+        });
+      }).catch(function () {});
     });
   }
 
