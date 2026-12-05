@@ -1,8 +1,8 @@
-const CACHE = 'tontinepro-v4';
+const CACHE = 'tontinepro-v6';
 const ASSETS = [
   '/', '/tarifs', '/a-propos', '/faq', '/contact', '/conditions', '/confidentialite',
   '/connexion', '/inscription', '/compte', '/app',
-  '/assets/style.css', '/assets/script.js', '/assets/config.js', '/assets/auth.js', '/assets/account.js', '/assets/app.js', '/assets/apple-touch-icon.png', '/assets/logo.png',
+  '/assets/style.css', '/assets/script.js', '/assets/config.js', '/assets/client.js', '/assets/nav.js', '/assets/auth.js', '/assets/account.js', '/assets/app.js', '/assets/apple-touch-icon.png', '/assets/logo.png',
   '/assets/icon-192.png', '/assets/icon-512.png', '/manifest.webmanifest'
 ];
 

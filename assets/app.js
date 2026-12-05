@@ -2,7 +2,7 @@
 (function () {
   var cfg = window.TONTINE_CONFIG || {};
   if (!cfg.supabaseUrl) return;
-  var sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+  var sb = window.TP || window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'tontinepro-session-v2' } });
   var $ = function (id) { return document.getElementById(id); };
   var etat = { user: null, profil: null, tontines: [], tontine: null, membres: [], cotisations: [], tours: [] };
   var fmt = function (n) { return (n || 0).toLocaleString('fr-FR') + ' FCFA'; };

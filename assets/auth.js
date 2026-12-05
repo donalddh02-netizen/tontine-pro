@@ -2,7 +2,7 @@
 (function () {
   var cfg = window.TONTINE_CONFIG || {};
   var ready = !!(cfg.supabaseUrl && cfg.supabaseAnonKey);
-  var client = ready ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey) : null;
+  var client = ready ? (window.TP || window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'tontinepro-session-v2' } })) : null;
 
   function msg(text, ok) {
     var el = document.getElementById('auth-message');

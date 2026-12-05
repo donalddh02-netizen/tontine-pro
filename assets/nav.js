@@ -1,0 +1,25 @@
+// TontinePro — en-tête adapté à la session
+(function () {
+  var cfg = window.TONTINE_CONFIG || {};
+  if (!cfg.supabaseUrl || !window.supabase) return;
+  var c = window.TP || window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
+    auth: { persistSession: true, autoRefreshToken: true, storageKey: 'tontinepro-session-v2' }
+  });
+  var bouton = 'inline-flex items-center justify-center rounded-md text-sm font-medium px-4 py-2 h-10 ';
+  function appliquer(session) {
+    var header = document.querySelector('header');
+    if (!header) return;
+    var lien = header.querySelector('a[href="/connexion"]');
+    if (!lien) return;
+    var boite = lien.parentElement;
+    if (session) {
+      boite.innerHTML = '<a href="/app"><button class="' + bouton + 'hover:bg-muted">Mes tontines</button></a>' +
+        '<a href="/compte"><button class="' + bouton + 'gradient-primary text-white font-semibold">Mon compte</button></a>';
+    } else {
+      boite.innerHTML = '<a href="/connexion"><button class="' + bouton + 'hover:bg-muted">Se connecter</button></a>' +
+        '<a href="/inscription"><button class="' + bouton + 'gradient-primary text-white font-semibold">Créer ma tontine</button></a>';
+    }
+  }
+  c.auth.getSession().then(function (r) { appliquer(r.data.session); });
+  c.auth.onAuthStateChange(function (_e, s) { appliquer(s); });
+})();

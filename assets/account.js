@@ -2,7 +2,7 @@
 (function () {
   var cfg = window.TONTINE_CONFIG || {};
   var ready = !!(cfg.supabaseUrl && cfg.supabaseAnonKey);
-  var client = ready ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey) : null;
+  var client = ready ? (window.TP || window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'tontinepro-session-v2' } })) : null;
   var $ = function (id) { return document.getElementById(id); };
   function txt(id, v) { var el = $(id); if (el) el.textContent = v; }
   function msg(id, t, ok) { var el = $(id); if (!el) return; el.textContent = t; el.classList.remove('hidden'); el.className = 'text-sm mt-3 ' + (ok ? 'text-primary' : 'text-destructive'); }
