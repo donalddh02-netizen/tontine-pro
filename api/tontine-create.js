@@ -1,85 +1,71 @@
-// TontinePro — thème clair / sombre + barre d'en-tête (langue, profil)
-(function () {
-  var CLE = 'tp-theme';
-  var racine = document.documentElement;
+// TontinePro — création d'une tontine individuelle côté serveur (contourne les règles RLS)
+function json(res, code, data) {
+  res.status(code);
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.end(JSON.stringify(data));
+}
 
-  function session() {
-    try { return JSON.parse(localStorage.getItem('tontinepro-session-v2') || 'null'); } catch (e) { return null; }
-  }
-  function initiales() {
-    var s = session();
-    var u = s && (s.user || (s.currentSession && s.currentSession.user));
-    if (!u) return '';
-    var meta = u.user_metadata || {};
-    var nom = meta.full_name || meta.name || '';
-    if (nom) {
-      var p = nom.trim().split(/\s+/);
-      return ((p[0] || '')[0] || '').toUpperCase() + ((p[1] || '')[0] || '').toUpperCase();
+module.exports = async function handler(req, res) {
+  if (req.method !== 'POST') return json(res, 405, { error: 'method' });
+  const url = process.env.SUPABASE_URL || 'https://hrbgnzmrlimwfszaphve.supabase.co';
+  const cle = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!cle) return json(res, 500, { error: 'configuration_incomplete' });
+
+  const entetes = { apikey: cle, Authorization: 'Bearer ' + cle, 'Content-Type': 'application/json' };
+  let corps = req.body;
+  if (typeof corps === 'string') { try { corps = JSON.parse(corps); } catch (e) { corps = {}; } }
+  corps = corps || {};
+
+  let jeton = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (!jeton && corps.access_token) jeton = String(corps.access_token);
+  if (!jeton) return json(res, 401, { error: 'non_connecte' });
+
+  const rUser = await fetch(url + '/auth/v1/user', { headers: { apikey: cle, Authorization: 'Bearer ' + jeton } });
+  if (!rUser.ok) return json(res, 401, { error: 'non_connecte' });
+  const user = await rUser.json();
+
+  const nom = String(corps.nom || '').trim();
+  const montant = parseInt(corps.montant, 10) || 0;
+  const nb = parseInt(corps.nb_paiements, 10) || 0;
+  const frequence = String(corps.frequence || 'quotidien');
+  const momo = String(corps.momo || '').trim();
+  const whatsapp = String(corps.whatsapp || '').trim();
+  const debut = corps.date_debut ? String(corps.date_debut) : null;
+
+  if (!nom || montant < 100 || nb < 2) return json(res, 400, { error: 'donnees_invalides' });
+
+  const ligne = {
+    nom: nom, montant: montant, frequence: frequence, nb_membres: 1, nb_paiements: nb,
+    admin_id: user.id, type: 'individuelle', statut: 'active', plan: 'Gratuit'
+  };
+  if (debut) { ligne.date_debut = debut; }
+
+  let r = await fetch(url + '/rest/v1/tontines', {
+    method: 'POST',
+    headers: Object.assign({}, entetes, { Prefer: 'return=representation' }),
+    body: JSON.stringify(ligne)
+  });
+  if (!r.ok) {
+    const t = await r.text();
+    if (debut && /column|date_debut/i.test(t)) {
+      delete ligne.date_debut;
+      r = await fetch(url + '/rest/v1/tontines', {
+        method: 'POST',
+        headers: Object.assign({}, entetes, { Prefer: 'return=representation' }),
+        body: JSON.stringify(ligne)
+      });
+    } else {
+      return json(res, 400, { error: 'insertion_refusee', detail: String(t).slice(0, 300) });
     }
-    return ((u.email || '?')[0] || '?').toUpperCase();
   }
-  function toast(t) {
-    var z = document.createElement('div');
-    z.textContent = t;
-    z.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999;background:#0B1F2A;color:#fff;padding:10px 16px;border-radius:12px;font:500 14px Inter,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.25)';
-    document.body.appendChild(z);
-    setTimeout(function () { z.remove(); }, 3000);
-  }
-  function dessinerIcone() {
-    var b = document.getElementById('tp-theme-btn');
-    if (!b) return;
-    var sombre = racine.getAttribute('data-theme') === 'dark';
-    b.textContent = sombre ? '\u2600\uFE0F' : '\uD83C\uDF19';
-    b.title = sombre ? 'Passer en mode clair' : 'Passer en mode sombre';
-    b.setAttribute('aria-label', b.title);
-  }
-  function appliquer(t) {
-    racine.setAttribute('data-theme', t);
-    try { localStorage.setItem(CLE, t); } catch (e) {}
-    dessinerIcone();
-  }
-  var courant;
-  try { courant = localStorage.getItem(CLE); } catch (e) {}
-  if (!courant) courant = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
-  appliquer(courant);
+  if (!r.ok) return json(res, 400, { error: 'insertion_refusee', detail: String(await r.text()).slice(0, 300) });
+  const tontine = (await r.json())[0];
 
-  function poserBarre() {
-    if (document.getElementById('tp-topbar')) return;
-    var header = document.querySelector('header');
-    if (!header) return;
-    var cible = header.querySelector('.flex.h-16') || header.querySelector('div.flex') || header;
+  await fetch(url + '/rest/v1/tontine_membres', {
+    method: 'POST',
+    headers: Object.assign({}, entetes, { Prefer: 'return=minimal' }),
+    body: JSON.stringify({ tontine_id: tontine.id, user_id: user.id, nom: nom, telephone: momo || whatsapp || null, position: 1 })
+  });
 
-    var barre = document.createElement('div');
-    barre.id = 'tp-topbar';
-    barre.className = 'tp-topbar';
-
-    var bouton = document.createElement('button');
-    bouton.id = 'tp-theme-btn';
-    bouton.type = 'button';
-    bouton.className = 'tp-ico';
-    bouton.addEventListener('click', function () {
-      appliquer(racine.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
-    });
-    barre.appendChild(bouton);
-
-    var fr = document.createElement('button');
-    fr.type = 'button'; fr.className = 'tp-lang actif'; fr.textContent = 'Fr';
-    fr.addEventListener('click', function () { fr.classList.add('actif'); en.classList.remove('actif'); });
-    var en = document.createElement('button');
-    en.type = 'button'; en.className = 'tp-lang'; en.textContent = 'En';
-    en.addEventListener('click', function () { en.classList.add('actif'); fr.classList.remove('actif'); toast('Version anglaise en préparation.'); });
-    barre.appendChild(fr); barre.appendChild(en);
-
-    var av = document.createElement('a');
-    av.href = '/compte'; av.className = 'tp-avatar';
-    av.textContent = initiales() || '\u25CF';
-    barre.appendChild(av);
-
-    var burger = header.querySelector('button[aria-label="Menu"]');
-    if (burger && burger.parentNode) burger.parentNode.insertBefore(barre, burger);
-    else cible.appendChild(barre);
-    dessinerIcone();
-  }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', poserBarre);
-  else poserBarre();
-})();
+  return json(res, 200, { ok: true, tontine: tontine });
+};
