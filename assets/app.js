@@ -420,7 +420,14 @@
       if (!ok || !ok.checked) return erreur('Veuillez accepter les conditions d\'utilisation.');
       b.disabled = true;
       sb.auth.getSession().then(function (r) {
-        var jeton = r.data && r.data.session ? r.data.session.access_token : '';
+        var s = r.data && r.data.session;
+        if (s && s.access_token) return s.access_token;
+        return sb.auth.refreshSession().then(function (r2) {
+          var s2 = r2.data && r2.data.session;
+          return s2 ? s2.access_token : '';
+        });
+      }).then(function (jeton) {
+        if (!jeton) { b.disabled = false; return erreur('Session expirée. Reconnectez-vous.'); }
         return fetch('/api/tontine-create', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + jeton },

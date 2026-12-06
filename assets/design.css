@@ -180,3 +180,12 @@ body.tp-app.connecte #mobile-menu{display:none!important}
 .tp-lang.actif{background:rgba(14,159,110,.14);color:#0E9F6E}
 .tp-avatar{width:38px;height:38px;border-radius:11px;background:#0B1F2A;color:#fff;display:inline-flex;align-items:center;justify-content:center;font:700 14px Inter,sans-serif;text-decoration:none}
 html[data-theme="light"] .tp-avatar{background:linear-gradient(135deg,#0E9F6E,#12B981)}
+
+@media (max-width:430px){
+  .tp-topbar{gap:4px}
+  .tp-ico{width:36px;height:36px;border-radius:10px;font-size:16px}
+  .tp-lang{padding:4px 7px;font-size:13px}
+  .tp-avatar{width:34px;height:34px;font-size:13px}
+  header .text-xl{font-size:17px}
+  header img.h-9{height:30px;width:30px}
+}
