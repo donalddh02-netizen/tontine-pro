@@ -1,6 +1,20 @@
 // TontinePro — en-tête adapté à la session
 (function () {
   var cfg = window.TONTINE_CONFIG || {};
+  var CLE = 'tontinepro-session-v2';
+
+  function sessionStockee() {
+    try {
+      var brut = localStorage.getItem(CLE);
+      if (!brut) return null;
+      var o = JSON.parse(brut);
+      return (o && (o.access_token || (o.currentSession && o.currentSession.access_token))) ? o : null;
+    } catch (e) { return null; }
+  }
+
+  // Affichage immédiat à partir du stockage local
+  if (sessionStockee()) appliquer({ local: true });
+
   if (!cfg.supabaseUrl || !window.supabase) return;
   var c = window.TP || window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
     auth: { persistSession: true, autoRefreshToken: true, storageKey: 'tontinepro-session-v2' }
