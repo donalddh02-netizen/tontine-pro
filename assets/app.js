@@ -418,25 +418,19 @@
       if (momo.replace(/\D/g, '').length < 8) return erreur('Numéro Mobile Money invalide.');
       if (wa.replace(/\D/g, '').length < 8) return erreur('Numéro WhatsApp invalide.');
       if (!ok || !ok.checked) return erreur('Veuillez accepter les conditions d\'utilisation.');
-      var base2 = { nom: nom, montant: v.montant, frequence: v.freq, nb_membres: 1, nb_paiements: v.nb, admin_id: S.user.id, type: 'individuelle', statut: 'active', plan: 'Gratuit' };
-      if (v.debut) base2.date_debut = v.debut;
       b.disabled = true;
-      sb.from('tontines').insert(base2).select().single().then(function (r) {
-        if (r.error) {
-          var sans = Object.assign({}, base2); delete sans.date_debut;
-          return sb.from('tontines').insert(sans).select().single().then(function (r2) {
-            if (r2.error) { b.disabled = false; return erreur(r2.error.message); }
-            return apres(r2.data);
-          });
-        }
-        return apres(r.data);
-      });
-      function apres(t) {
-        return sb.from('tontine_membres').insert({ tontine_id: t.id, user_id: S.user.id, nom: nom, telephone: momo, position: 1 }).then(function () {
-          message('Tontine individuelle créée.', true);
-          charger().then(function () { location.hash = '#/individuelle/' + t.id; });
-        });
-      }
+      sb.auth.getSession().then(function (r) {
+        var jeton = r.data && r.data.session ? r.data.session.access_token : '';
+        return fetch('/api/tontine-create', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + jeton },
+          body: JSON.stringify({ nom: nom, montant: v.montant, frequence: v.freq, nb_paiements: v.nb, date_debut: v.debut, momo: momo, whatsapp: wa })
+        }).then(function (x) { return x.json(); });
+      }).then(function (d) {
+        if (!d || !d.ok) { b.disabled = false; return erreur((d && d.error) ? 'Création refusée : ' + d.error : 'Création impossible pour le moment.'); }
+        message('Tontine individuelle créée.', true);
+        charger().then(function () { location.hash = '#/individuelle/' + d.tontine.id; });
+      }).catch(function () { b.disabled = false; erreur('Connexion impossible. Réessayez.'); });
     });
   }
   function vueIndividuelle(id) {
