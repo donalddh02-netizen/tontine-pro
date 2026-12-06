@@ -305,10 +305,19 @@
 
   function vueIndividuelles() {
     var liste = mesTontines('individuelle');
-    return '<div class="flex items-center justify-between mb-4"><div><h1 class="text-2xl font-bold">Tontines individuelles</h1><p class="text-sm text-muted-foreground">' + liste.length + ' épargne(s)</p></div><button id="btn-indiv" class="rounded-md h-10 px-4 gradient-primary text-white text-sm font-semibold">+ Nouvelle</button></div>' +
+    return '<div class="flex items-center justify-between mb-4"><div><h1 class="text-2xl font-bold">Tontines individuelles</h1><p class="text-sm text-muted-foreground">' + liste.length + ' épargne(s)</p></div><a href="#/nouvelle-individuelle" class="rounded-md h-10 px-4 gradient-primary text-white text-sm font-semibold inline-flex items-center">+ Nouvelle</a></div>' +
       (liste.length ? '<div class="grid grid-cols-1 md:grid-cols-2 gap-3">' + liste.map(function (t) {
         var c = cotsDe(t.id).filter(function (x) { return x.statut === 'paye'; }).length;
-        return '<a href="#/individuelle/' + t.id + '" class="block p-4 rounded-2xl border border-border bg-card hover:border-primary"><p class="font-semibold">' + esc(t.nom) + '</p><p class="text-sm text-muted-foreground">' + fmt(t.montant) + ' / ' + esc(t.frequence) + '</p><p class="text-xs text-muted-foreground mt-2">' + c + '/' + (t.nb_paiements || 1) + ' cotisations</p></a>';
+        var paye = cotsDe(t.id).filter(function (x) { return x.statut === 'paye'; }).reduce(function (s2, x) { return s2 + (Number(x.montant) || 0); }, 0);
+        var attendu = (Number(t.nb_paiements) || 1) * (Number(t.montant) || 0);
+        var part = Math.min(100, Math.round(c / (Number(t.nb_paiements) || 1) * 100));
+        return '<a href="#/individuelle/' + t.id + '" class="block p-4 rounded-2xl border border-border bg-card hover:border-primary">' +
+          '<div class="flex items-start justify-between gap-3"><div><p class="font-semibold">' + esc(t.nom) + '</p><p class="text-sm text-muted-foreground">' + fmt(t.montant) + ' / ' + esc(t.frequence) + '</p></div>' +
+          '<span class="text-xs px-2 py-1 rounded-full" style="background:rgba(14,159,110,.15);color:#0E9F6E;white-space:nowrap">' + (t.statut === 'terminee' ? 'Terminée' : 'En cours') + '</span></div>' +
+          '<p class="text-xs text-muted-foreground mt-3">Cotisations ' + c + ' / ' + (t.nb_paiements || 1) + '</p>' +
+          '<div style="height:6px;border-radius:99px;background:rgba(127,145,158,.25);overflow:hidden;margin:6px 0 10px"><div style="height:100%;width:' + part + '%;background:#0E9F6E"></div></div>' +
+          '<div class="grid grid-cols-2 gap-2 text-sm"><div><p class="text-xs text-muted-foreground">Cotisé</p><p class="font-medium">' + fmt(paye) + '</p></div><div><p class="text-xs text-muted-foreground">À recevoir</p><p class="font-medium">' + fmt(Math.max(0, attendu - (Number(t.montant) || 0))) + '</p></div></div>' +
+          '<p class="text-xs text-muted-foreground mt-2">' + dfr(t.created_at) + ' → ' + (t.date_fin ? dfr(t.date_fin) : '—') + '</p></a>';
       }).join('') + '</div>' : '<p class="text-sm text-muted-foreground">Aucune tontine individuelle.</p>') +
       '<div id="form-indiv" class="hidden mt-6 p-5 rounded-2xl border border-border bg-card"><h2 class="font-semibold mb-3">Nouvelle tontine individuelle</h2>' +
       '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><input id="i-nom" placeholder="Nom du client" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"><input id="i-montant" type="number" min="100" value="500" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"><select id="i-freq" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"><option value="quotidien">Tous les jours</option><option value="hebdomadaire">Chaque semaine</option><option value="mensuel">Chaque mois</option></select><input id="i-nb" type="number" min="2" value="31" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"></div>' +
@@ -328,6 +337,108 @@
     });
   }
 
+  function jourISO(d) { var x = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return x.toISOString().slice(0, 10); }
+  function libFreq(f) { return f === 'hebdomadaire' ? 'par semaine' : (f === 'mensuel' ? 'par mois' : 'tous les jours'); }
+
+  function vueNouvelleIndiv() {
+    var champ = 'w-full rounded-md border border-input bg-transparent px-3 h-11 text-sm';
+    var lab = 'block text-sm font-medium mb-1';
+    var auj = jourISO(new Date());
+    return '<div class="flex items-center gap-3 mb-4"><a href="#/individuelles" class="p-2 rounded-lg border border-border" aria-label="Retour">&#8592;</a><div><h1 class="text-2xl font-bold">Tontine individuelle</h1><p class="text-sm text-muted-foreground">Épargne personnelle — une seule personne cotise.</p></div></div>' +
+    '<div class="grid grid-cols-2 gap-2 mb-5"><span class="text-center text-sm py-2 rounded-md border border-border text-muted-foreground">Tontine de groupe · bientôt</span><span class="text-center text-sm py-2 rounded-md gradient-primary text-white font-semibold">Tontine individuelle</span></div>' +
+    '<div class="p-5 rounded-2xl border border-border bg-card space-y-4">' +
+      '<h2 class="font-semibold">Informations du client</h2>' +
+      '<div><label class="' + lab + '">Nom complet du client *</label><input id="n-client" class="' + champ + '" value="' + esc(S.profil.full_name || '') + '"></div>' +
+      '<h2 class="font-semibold pt-2">Paramètres de cotisation</h2>' +
+      '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
+        '<div><label class="' + lab + '">Montant par cotisation (FCFA) *</label><input id="n-montant" type="number" min="100" step="100" value="500" class="' + champ + '"></div>' +
+        '<div><label class="' + lab + '">Fréquence *</label><select id="n-freq" class="' + champ + '"><option value="quotidien">Tous les jours</option><option value="hebdomadaire">Chaque semaine</option><option value="mensuel">Chaque mois</option></select></div>' +
+        '<div><label class="' + lab + '">Durée du cycle (nombre de cotisations) *</label><input id="n-nb" type="number" min="2" value="31" class="' + champ + '"></div>' +
+        '<div><label class="' + lab + '">Date de début *</label><input id="n-debut" type="date" value="' + auj + '" class="' + champ + '"><p id="n-fin" class="text-xs text-muted-foreground mt-1"></p></div>' +
+      '</div>' +
+      '<h2 class="font-semibold pt-2">Numéros de téléphone</h2>' +
+      '<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">' +
+        '<div><label class="' + lab + '">Opérateur</label><select id="n-op" class="' + champ + '"><option>MTN</option><option>Moov</option></select></div>' +
+        '<div><label class="' + lab + '">Numéro Mobile Money *</label><input id="n-momo" class="' + champ + '" placeholder="Ex: 01 23 45 67 89"></div>' +
+        '<div><label class="' + lab + '">Numéro WhatsApp *</label><input id="n-wa" class="' + champ + '" placeholder="Ex: 01 23 45 67 89"></div>' +
+      '</div>' +
+      '<label class="flex items-center gap-2 text-sm"><input id="n-meme" type="checkbox" checked> Mon numéro WhatsApp est le même</label>' +
+      '<div id="n-apercu" class="p-4 rounded-xl border border-border"></div>' +
+      '<label class="flex items-start gap-2 text-sm"><input id="n-ok" type="checkbox" class="mt-1"><span>J\'accepte les conditions d\'utilisation. Je comprends qu\'à la fin du cycle, je recevrai (nombre de cotisations – 1) × montant, soit une cotisation retenue par la plateforme comme gain.</span></label>' +
+      '<p id="n-msg" class="text-sm hidden"></p>' +
+      '<div class="flex flex-wrap gap-3 pt-1"><button id="n-creer" class="rounded-md h-11 px-6 gradient-primary text-white font-semibold text-sm">Créer la tontine individuelle</button><a href="#/individuelles" class="rounded-md h-11 px-6 border border-input text-sm font-medium inline-flex items-center">Annuler</a></div>' +
+    '</div>';
+  }
+
+  function lierNouvelleIndiv() {
+    var $i = function (id) { return document.getElementById(id); };
+    function lire() {
+      var montant = Math.max(100, parseInt(($i('n-montant') || {}).value, 10) || 500);
+      var nb = Math.max(2, parseInt(($i('n-nb') || {}).value, 10) || 31);
+      var freq = ($i('n-freq') || {}).value || 'quotidien';
+      var debut = ($i('n-debut') || {}).value;
+      var total = montant * nb;
+      var recu = total - montant;
+      var fin = '';
+      if (debut) {
+        var d = new Date(debut + 'T00:00:00');
+        var pas = freq === 'mensuel' ? 31 : (freq === 'hebdomadaire' ? 7 : 1);
+        d.setDate(d.getDate() + pas * (nb - 1));
+        fin = d.toLocaleDateString('fr-FR');
+      }
+      var zone = $i('n-apercu');
+      if (zone) {
+        zone.innerHTML = '<p class="font-semibold mb-2">Aperçu du cycle</p>' +
+          '<div class="grid grid-cols-2 gap-2 text-sm">' +
+          '<div><p class="text-xs text-muted-foreground">Cotisations</p><p class="font-medium">' + nb + '</p></div>' +
+          '<div><p class="text-xs text-muted-foreground">Total cotisé</p><p class="font-medium">' + fmt(total) + '</p></div>' +
+          '<div><p class="text-xs text-muted-foreground">Retenu (gain plateforme)</p><p class="font-medium">−' + fmt(montant) + '</p></div>' +
+          '<div><p class="text-xs text-muted-foreground">Vous recevrez</p><p class="font-semibold" style="color:#0E9F6E">' + fmt(recu) + '</p></div></div>' +
+          '<p class="text-xs text-muted-foreground mt-3">Si vous cotisez ' + nb + ' fois, vous recevrez ' + fmt(recu) + '. La plateforme retient 1 cotisation (' + fmt(montant) + ') comme gain.</p>';
+      }
+      var f = $i('n-fin');
+      if (f) f.textContent = fin ? 'Date de fin prévue : ' + fin : '';
+      var meme = $i('n-meme'), wa = $i('n-wa'), momo = $i('n-momo');
+      if (meme && wa && momo && meme.checked) wa.value = momo.value;
+      return { montant: montant, nb: nb, freq: freq, debut: debut };
+    }
+    ['n-montant', 'n-nb', 'n-freq', 'n-debut', 'n-momo'].forEach(function (id) { var e = $i(id); if (e) { e.addEventListener('input', lire); e.addEventListener('change', lire); } });
+    var m = $i('n-meme'); if (m) m.addEventListener('change', lire);
+    lire();
+    var b = $i('n-creer');
+    if (b) b.addEventListener('click', function () {
+      var v = lire();
+      var nom = (($i('n-client') || {}).value || '').trim();
+      var momo = (($i('n-momo') || {}).value || '').trim();
+      var wa = (($i('n-wa') || {}).value || '').trim();
+      var ok = $i('n-ok');
+      var msg = $i('n-msg');
+      function erreur(t) { if (msg) { msg.textContent = t; msg.className = 'text-sm text-destructive'; } }
+      if (!nom) return erreur('Indiquez le nom complet du client.');
+      if (momo.replace(/\D/g, '').length < 8) return erreur('Numéro Mobile Money invalide.');
+      if (wa.replace(/\D/g, '').length < 8) return erreur('Numéro WhatsApp invalide.');
+      if (!ok || !ok.checked) return erreur('Veuillez accepter les conditions d\'utilisation.');
+      var base2 = { nom: nom, montant: v.montant, frequence: v.freq, nb_membres: 1, nb_paiements: v.nb, admin_id: S.user.id, type: 'individuelle', statut: 'active', plan: 'Gratuit' };
+      if (v.debut) base2.date_debut = v.debut;
+      b.disabled = true;
+      sb.from('tontines').insert(base2).select().single().then(function (r) {
+        if (r.error) {
+          var sans = Object.assign({}, base2); delete sans.date_debut;
+          return sb.from('tontines').insert(sans).select().single().then(function (r2) {
+            if (r2.error) { b.disabled = false; return erreur(r2.error.message); }
+            return apres(r2.data);
+          });
+        }
+        return apres(r.data);
+      });
+      function apres(t) {
+        return sb.from('tontine_membres').insert({ tontine_id: t.id, user_id: S.user.id, nom: nom, telephone: momo, position: 1 }).then(function () {
+          message('Tontine individuelle créée.', true);
+          charger().then(function () { location.hash = '#/individuelle/' + t.id; });
+        });
+      }
+    });
+  }
   function vueIndividuelle(id) {
     var t = S.t.filter(function (x) { return x.id === id; })[0];
     if (!t) return '<p class="text-sm text-muted-foreground">Introuvable.</p>';
@@ -604,6 +715,7 @@
     else if (route === '/nouvelle') { if (GROUPES_EN_PAUSE) { html = vuePauseGroupes(); } else { html = vueNouvelle(); apres = lierNouvelle; } }
     else if (route === '/groupe') { html = vueGroupe(id); apres = function () { lierGroupe(id); }; }
     else if (route === '/individuelles') { html = vueIndividuelles(); apres = lierIndividuelles; }
+    else if (route === '/nouvelle-individuelle') { html = vueNouvelleIndiv(); apres = lierNouvelleIndiv; }
     else if (route === '/individuelle') { html = vueIndividuelle(id); apres = function () { lierIndividuelle(id); }; }
     else if (route === '/retraits') { html = vueRetraits(); apres = lierRetraits; }
     else if (route === '/verification') { html = vueVerification(); apres = lierVerification; }
@@ -634,6 +746,12 @@
       });
     });
     window.addEventListener('hashchange', rendre);
+    var bm = $('btn-menu-mobile'), dr = $('drawer'), fd = $('drawer-fond');
+    function fermerMenu() { if (dr) dr.classList.remove('ouvert'); if (fd) fd.classList.add('hidden'); }
+    if (bm && dr) bm.addEventListener('click', function () { dr.classList.add('ouvert'); if (fd) fd.classList.remove('hidden'); });
+    if (fd) fd.addEventListener('click', fermerMenu);
+    if (dr) dr.addEventListener('click', function (e) { var a = e.target && e.target.closest ? e.target.closest('a') : null; if (a) fermerMenu(); });
+    window.addEventListener('hashchange', fermerMenu);
     var b = $('btn-deconnexion');
     if (b) b.addEventListener('click', function () { sb.auth.signOut().then(function () { window.location.href = '/'; }); });
     var sel = $('menu-mobile');
