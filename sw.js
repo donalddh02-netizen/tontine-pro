@@ -1,98 +1,55 @@
-// TontinePro — application installable, hors-ligne et interactions
-(function () {
-  var VERSION = '2026-12-06-9';
-  try {
-    if (localStorage.getItem('tp_version') !== VERSION) {
-      localStorage.setItem('tp_version', VERSION);
-      if (window.caches && caches.keys) {
-        caches.keys().then(function (noms) { noms.forEach(function (n) { caches.delete(n); }); });
-      }
-    }
-  } catch (e) {}
+const CACHE = 'tontinepro-v9';
+const CORE = ['/', '/tarifs', '/a-propos', '/faq', '/contact', '/conditions', '/confidentialite',
+  '/connexion', '/inscription', '/compte', '/app', '/assets/style.css'];
 
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', function () {
-      navigator.serviceWorker.register('/sw.js?v=20261206', { updateViaCache: 'none', scope: '/' }).then(function (reg) {
-        reg.update();
-        var deja = false;
-        navigator.serviceWorker.addEventListener('controllerchange', function () {
-          if (deja) return; deja = true;
-          window.location.reload();
-        });
-      }).catch(function () {});
-    });
+self.addEventListener('install', (e) => {
+  self.skipWaiting();
+  e.waitUntil(caches.open(CACHE).then(c => Promise.all(CORE.map(u => c.add(u).catch(() => null)))));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+function estDocument(req) {
+  return req.mode === 'navigate' || (req.headers.get('accept') || '').indexOf('text/html') !== -1;
+}
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== location.origin) return;
+
+  if (estDocument(req)) {
+    e.respondWith(
+      fetch(req, { cache: 'no-store' })
+        .then(resp => {
+          if (resp && resp.status === 200) {
+            const copy = resp.clone();
+            caches.open(CACHE).then(c => c.put(req, copy));
+          }
+          return resp;
+        })
+        .catch(() => caches.match(req).then(hit => hit || caches.match('/')))
+    );
+    return;
   }
 
-  var installEvent = null;
-  window.addEventListener('beforeinstallprompt', function (e) {
-    e.preventDefault();
-    installEvent = e;
-    var btn = document.createElement('button');
-    btn.id = 'install-app';
-    btn.textContent = 'Installer l\'application';
-    btn.className = 'gradient-primary text-white';
-    btn.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:60;padding:12px 16px;border-radius:9999px;font-size:14px;font-weight:600;box-shadow:0 10px 20px rgba(0,0,0,.15);border:none;cursor:pointer';
-    btn.addEventListener('click', function () {
-      if (!installEvent) return;
-      installEvent.prompt();
-      installEvent.userChoice.then(function () { btn.remove(); installEvent = null; });
-    });
-    document.body.appendChild(btn);
-  });
-
-  document.addEventListener('DOMContentLoaded', function () {
-    var menuBtn = document.querySelector('header button[aria-label="Menu"]');
-    var nav = document.querySelector('header nav');
-    if (menuBtn && nav) {
-      var panel = document.createElement('div');
-      panel.id = 'mobile-menu';
-      panel.style.display = 'none';
-      panel.className = 'md:hidden border-t border-border bg-background px-4 py-3';
-      var links = [['/', 'Accueil'], ['/tarifs', 'Tarifs'], ['/a-propos', 'À propos'], ['/faq', 'FAQ'], ['/contact', 'Contact']];
-      var html = '';
-      links.forEach(function (l) {
-        html += '<a class="block px-3 py-2 rounded-lg text-sm font-medium text-foreground hover:bg-muted" href="' + l[0] + '">' + l[1] + '</a>';
-      });
-      html += '<div style="display:flex;gap:8px;margin-top:8px;">' +
-        '<a style="flex:1" href="/connexion"><button class="w-full inline-flex items-center justify-center rounded-md text-sm font-medium border border-input bg-transparent hover:bg-accent px-4 py-2 h-10" style="width:100%">Se connecter</button></a>' +
-        '<a style="flex:1" href="/inscription"><button class="w-full inline-flex items-center justify-center rounded-md text-sm font-medium gradient-primary text-white px-4 py-2 h-10" style="width:100%">Créer ma tontine</button></a>' +
-        '</div>';
-      panel.innerHTML = html;
-      nav.parentNode.parentNode.parentNode.appendChild(panel);
-      menuBtn.addEventListener('click', function () {
-        panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
-      });
-    }
-
-    var form = document.querySelector('form');
-    if (form && document.querySelector('#message')) {
-      form.addEventListener('submit', function (e) {
-        e.preventDefault();
-        var n = (document.querySelector('#name') || {}).value || '';
-        var m = (document.querySelector('#email') || {}).value || '';
-        var t = (document.querySelector('#message') || {}).value || '';
-        var body = 'Nom : ' + n + '\nEmail : ' + m + '\n\n' + t;
-        window.location.href = 'mailto:contact@tontinepro.com?subject=' +
-          encodeURIComponent('Message depuis le site TontinePro') +
-          '&body=' + encodeURIComponent(body);
-      });
-    }
-
-    var triggers = document.querySelectorAll('[data-orientation="vertical"] > h3 > button');
-    triggers.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var item = btn.closest('[data-state]');
-        var content = document.getElementById(btn.getAttribute('aria-controls'));
-        var open = item.getAttribute('data-state') === 'open';
-        item.setAttribute('data-state', open ? 'closed' : 'open');
-        btn.setAttribute('data-state', open ? 'closed' : 'open');
-        btn.setAttribute('aria-expanded', open ? 'false' : 'true');
-        if (content) {
-          content.setAttribute('data-state', open ? 'closed' : 'open');
-          content.style.display = open ? 'none' : 'block';
-          content.style.paddingBottom = open ? '0' : '16px';
+  e.respondWith(
+    caches.match(req).then(cached => {
+      const reseau = fetch(req).then(resp => {
+        if (resp && resp.status === 200) {
+          const copy = resp.clone();
+          caches.open(CACHE).then(c => c.put(req, copy));
         }
-      });
-    });
-  });
-})();
+        return resp;
+      }).catch(() => cached);
+      return cached || reseau;
+    })
+  );
+});
