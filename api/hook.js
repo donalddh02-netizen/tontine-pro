@@ -36,13 +36,16 @@ module.exports = async function handler(req, res) {
       return;
     }
 
-    const r = await fetch(url + '/rest/v1/cotisations?id=eq.' + encodeURIComponent(cotisation), {
-      method: 'PATCH',
-      headers: { apikey: cle, Authorization: 'Bearer ' + cle, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-      body: JSON.stringify({ statut: 'paye', saspay_status: 'PAID' })
-    });
+    const entetes = { apikey: cle, Authorization: 'Bearer ' + cle, 'Content-Type': 'application/json', Prefer: 'return=minimal' };
+    const adresse = url + '/rest/v1/cotisations?id=eq.' + encodeURIComponent(cotisation);
 
-    repondre(200, { ok: r.ok, cotisation: cotisation, statut_http: r.status });
+    let r = await fetch(adresse, { method: 'PATCH', headers: entetes, body: JSON.stringify({ statut: 'paye', saspay_status: 'PAID' }) });
+    let txt = await r.text();
+    if (!r.ok) {
+      r = await fetch(adresse, { method: 'PATCH', headers: entetes, body: JSON.stringify({ statut: 'paye' }) });
+      txt = await r.text();
+    }
+    repondre(200, { ok: r.ok, cotisation: cotisation, statut_http: r.status, detail: String(txt).slice(0, 200) });
   } catch (e) {
     repondre(200, { ok: true, traite: false });
   }
