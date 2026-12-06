@@ -9,7 +9,9 @@
   function initiales() {
     var s = session();
     var u = s && (s.user || (s.currentSession && s.currentSession.user));
+    var exp = s && s.expires_at;
     if (!u) return '';
+    if (exp && Number(exp) * 1000 < Date.now()) return '';
     var meta = u.user_metadata || {};
     var nom = meta.full_name || meta.name || '';
     if (nom) {
@@ -71,8 +73,10 @@
     barre.appendChild(fr); barre.appendChild(en);
 
     var av = document.createElement('a');
-    av.href = '/compte'; av.className = 'tp-avatar';
-    av.textContent = initiales() || '\u25CF';
+    var ini = initiales();
+    av.href = ini ? '/compte' : '/connexion';
+    av.className = 'tp-avatar';
+    av.textContent = ini || '\u25CF';
     barre.appendChild(av);
 
     var burger = header.querySelector('button[aria-label="Menu"]');

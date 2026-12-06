@@ -1,4 +1,4 @@
-if(!document.getElementById('tp-theme-script')){var _t=document.createElement('script');_t.id='tp-theme-script';_t.src='/assets/theme.js';document.head.appendChild(_t);}
+if(!document.getElementById('tp-theme-script')){var _t=document.createElement('script');_t.id='tp-theme-script';_t.src='/assets/theme.js?v=14';document.head.appendChild(_t);}
 // TontinePro — application installable, hors-ligne et interactions
 (function () {
   var VERSION = '2026-12-06-9';
