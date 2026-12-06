@@ -306,18 +306,19 @@
   function vueIndividuelles() {
     var liste = mesTontines('individuelle');
     return '<div class="flex items-center justify-between mb-4"><div><h1 class="text-2xl font-bold">Tontines individuelles</h1><p class="text-sm text-muted-foreground">' + liste.length + ' épargne(s)</p></div><a href="#/nouvelle-individuelle" class="rounded-md h-10 px-4 gradient-primary text-white text-sm font-semibold inline-flex items-center">+ Nouvelle</a></div>' +
-      (liste.length ? '<div class="grid grid-cols-1 md:grid-cols-2 gap-3">' + liste.map(function (t) {
+      (liste.length ? '<div class="grid grid-cols-2 gap-3">' + liste.map(function (t) {
         var c = cotsDe(t.id).filter(function (x) { return x.statut === 'paye'; }).length;
         var paye = cotsDe(t.id).filter(function (x) { return x.statut === 'paye'; }).reduce(function (s2, x) { return s2 + (Number(x.montant) || 0); }, 0);
         var attendu = (Number(t.nb_paiements) || 1) * (Number(t.montant) || 0);
         var part = Math.min(100, Math.round(c / (Number(t.nb_paiements) || 1) * 100));
-        return '<a href="#/individuelle/' + t.id + '" class="block p-4 rounded-2xl border border-border bg-card hover:border-primary">' +
-          '<div class="flex items-start justify-between gap-3"><div><p class="font-semibold">' + esc(t.nom) + '</p><p class="text-sm text-muted-foreground">' + fmt(t.montant) + ' / ' + esc(t.frequence) + '</p></div>' +
-          '<span class="text-xs px-2 py-1 rounded-full" style="background:rgba(14,159,110,.15);color:#0E9F6E;white-space:nowrap">' + (t.statut === 'terminee' ? 'Terminée' : 'En cours') + '</span></div>' +
-          '<p class="text-xs text-muted-foreground mt-3">Cotisations ' + c + ' / ' + (t.nb_paiements || 1) + '</p>' +
-          '<div style="height:6px;border-radius:99px;background:rgba(127,145,158,.25);overflow:hidden;margin:6px 0 10px"><div style="height:100%;width:' + part + '%;background:#0E9F6E"></div></div>' +
-          '<div class="grid grid-cols-2 gap-2 text-sm"><div><p class="text-xs text-muted-foreground">Cotisé</p><p class="font-medium">' + fmt(paye) + '</p></div><div><p class="text-xs text-muted-foreground">À recevoir</p><p class="font-medium">' + fmt(Math.max(0, attendu - (Number(t.montant) || 0))) + '</p></div></div>' +
-          '<p class="text-xs text-muted-foreground mt-2">' + dfr(t.created_at) + ' → ' + (t.date_fin ? dfr(t.date_fin) : '—') + '</p></a>';
+        return '<a href="#/individuelle/' + t.id + '" class="tp-carte block p-4 rounded-2xl border hover:border-primary">' +
+          '<div class="flex items-start justify-between gap-2"><p class="text-[11px] uppercase tracking-wide" style="color:#9FB3BF">' + esc(t.nom) + '</p>' +
+          '<span class="text-[10px] px-2 py-0.5 rounded-full" style="background:rgba(16,185,129,.18);color:#10B981;white-space:nowrap">' + (t.statut === 'terminee' ? 'Terminée' : 'Active') + '</span></div>' +
+          '<p class="text-2xl font-bold mt-2" style="color:#FFFFFF">' + fmt(t.montant) + '</p>' +
+          '<p class="text-[11px] mt-0.5" style="color:#9FB3BF">/ ' + esc(t.frequence) + '</p>' +
+          '<div class="tp-carte-barre"><div style="height:100%;width:' + part + '%;background:#10B981"></div></div>' +
+          '<p class="text-[11px] mt-2" style="color:#9FB3BF">' + c + ' / ' + (t.nb_paiements || 1) + ' versées</p>' +
+          '<p class="text-[10px] mt-1" style="color:#7F919E">' + dfr(t.created_at) + ' → ' + (t.date_fin ? dfr(t.date_fin) : '—') + '</p></a>';
       }).join('') + '</div>' : '<p class="text-sm text-muted-foreground">Aucune tontine individuelle.</p>') +
       '<div id="form-indiv" class="hidden mt-6 p-5 rounded-2xl border border-border bg-card"><h2 class="font-semibold mb-3">Nouvelle tontine individuelle</h2>' +
       '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><input id="i-nom" placeholder="Nom du client" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"><input id="i-montant" type="number" min="100" value="500" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"><select id="i-freq" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"><option value="quotidien">Tous les jours</option><option value="hebdomadaire">Chaque semaine</option><option value="mensuel">Chaque mois</option></select><input id="i-nb" type="number" min="2" value="31" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"></div>' +
