@@ -31,6 +31,7 @@
 <div class="space-y-2"><label class="text-sm font-medium" for="otp-email">Adresse email</label><input id="otp-email" type="email" placeholder="vous@exemple.com" required class="flex w-full rounded-md border border-input bg-transparent px-3 py-2 h-11 text-base"></div>
 <div class="space-y-2"><label class="text-sm font-medium" for="otp-code">Code à 6 chiffres</label><input id="otp-code" type="text" inputmode="numeric" maxlength="6" placeholder="123456" required class="flex w-full rounded-md border border-input bg-transparent px-3 py-2 h-11 text-base tracking-widest"></div>
 <button type="submit" class="w-full inline-flex items-center justify-center rounded-md h-11 gradient-primary text-white font-semibold">Valider mon adresse</button>
+<button type="button" id="otp-renvoyer" class="w-full inline-flex items-center justify-center rounded-md h-11 border border-input bg-transparent font-medium">Renvoyer le code</button>
 <p id="otp-message" class="text-sm hidden"></p>
 </form>
 </div>
@@ -55,5 +56,26 @@
   if (p && champ) { champ.value = decodeURIComponent(p); document.getElementById('otp-code').focus(); }
 })();
 </script>
-<script src="/assets/theme.js"></script></body>
+<script src="/assets/theme.js"></script><script>
+(function () {
+  var b = document.getElementById('otp-renvoyer');
+  if (!b) return;
+  b.addEventListener('click', function () {
+    var champ = document.getElementById('otp-email');
+    var m = document.getElementById('otp-message');
+    var e = champ ? champ.value.trim() : '';
+    function dit(t, ok) { if (!m) return; m.textContent = t; m.className = 'text-sm ' + (ok ? 'text-emerald-600' : 'text-rose-500'); }
+    if (!e) return dit('Saisissez votre adresse email.', false);
+    var sb = window.TP;
+    if (!sb) return dit('Service indisponible, réessayez dans un instant.', false);
+    b.disabled = true; b.textContent = 'Envoi…';
+    sb.auth.resend({ type: 'signup', email: e }).then(function (r) {
+      if (r && r.error) dit("Envoi impossible : " + r.error.message, false);
+      else dit('Nouveau code envoyé à ' + e + '.', true);
+    }).catch(function () { dit('Envoi impossible, réessayez.', false); })
+      .then(function () { b.disabled = false; b.textContent = 'Renvoyer le code'; });
+  });
+})();
+</script>
+</body>
 </html>
