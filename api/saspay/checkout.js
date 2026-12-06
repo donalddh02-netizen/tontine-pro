@@ -1,5 +1,6 @@
 // TontinePro — création d'une session de paiement SasPay (serveur uniquement)
 const API = 'https://api.saspay.me/api/v1';
+const { config } = require('../_config');
 
 function json(res, code, data) {
   res.status(code).setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -13,10 +14,11 @@ function sbHeaders(key) {
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') return json(res, 405, { error: 'method_not_allowed' });
 
-  const secret = process.env.SASPAY_SECRET_KEY;
-  const sbUrl = process.env.SUPABASE_URL;
-  const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const sbAnon = process.env.SUPABASE_ANON_KEY;
+  const cfg = await config();
+  const secret = cfg.secret;
+  const sbUrl = cfg.sbUrl;
+  const sbKey = cfg.sbKey;
+  const sbAnon = cfg.sbAnon;
   if (!secret || !sbUrl || !sbKey || !sbAnon) {
     return json(res, 500, { error: 'configuration_incomplete', message: 'Variables SasPay ou Supabase manquantes.' });
   }
@@ -28,8 +30,7 @@ module.exports = async function handler(req, res) {
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { body = {}; } }
   body = body || {};
-  const cotisationId = String(body.cotisation_id || '');
-  if (!cotisationId) return json(res, 400, { error: 'cotisation_manquante' });
+  let cotisationId = String(body.cotisation_id || '');
 
   // 1. Vérifier l'utilisateur connecté
   const uRes = await fetch(sbUrl + '/auth/v1/user', {
@@ -37,6 +38,40 @@ module.exports = async function handler(req, res) {
   });
   if (!uRes.ok) return json(res, 401, { error: 'session_invalide' });
   const user = await uRes.json();
+
+  // 1bis. Sans cotisation existante : la créer pour le tour demandé (paiement d'une case du carnet)
+  if (!cotisationId) {
+    const tontineId = String(body.tontine_id || '');
+    const tour = parseInt(body.tour, 10) || 0;
+    if (!tontineId || tour < 1) return json(res, 400, { error: 'cotisation_manquante' });
+    const tRes = await fetch(sbUrl + '/rest/v1/tontines?id=eq.' + encodeURIComponent(tontineId) + '&select=*', { headers: sbHeaders(sbKey) });
+    const tArr = await tRes.json();
+    const t = Array.isArray(tArr) ? tArr[0] : null;
+    if (!t) return json(res, 404, { error: 'tontine_introuvable' });
+    const mRes = await fetch(sbUrl + '/rest/v1/tontine_membres?tontine_id=eq.' + encodeURIComponent(tontineId) + '&select=*', { headers: sbHeaders(sbKey) });
+    const mArr = await mRes.json();
+    const membres = Array.isArray(mArr) ? mArr : [];
+    const membre = membres.filter(function (m) { return m.user_id === user.id; })[0];
+    if (!membre && t.admin_id !== user.id) return json(res, 403, { error: 'non_membre' });
+    const membreId = (membre && membre.id) || (membres[0] && membres[0].id) || null;
+    const exRes = await fetch(sbUrl + '/rest/v1/cotisations?tontine_id=eq.' + encodeURIComponent(tontineId) + '&tour=eq.' + tour + '&select=*', { headers: sbHeaders(sbKey) });
+    const ex = (await exRes.json()) || [];
+    const deja = (Array.isArray(ex) ? ex : []).filter(function (x) { return x.statut === 'paye'; })[0];
+    if (deja) return json(res, 409, { error: 'deja_payee' });
+    let row = (Array.isArray(ex) ? ex : [])[0];
+    if (!row) {
+      const iRes = await fetch(sbUrl + '/rest/v1/cotisations', {
+        method: 'POST',
+        headers: Object.assign({}, sbHeaders(sbKey), { Prefer: 'return=representation' }),
+        body: JSON.stringify({ tontine_id: tontineId, membre_id: membreId, user_id: user.id, tour: tour, montant: Number(t.montant) || 0, statut: 'en_attente' })
+      });
+      const iTxt = await iRes.text();
+      let iJson = null; try { iJson = JSON.parse(iTxt); } catch (e) {}
+      if (!iRes.ok || !iJson || !iJson[0]) return json(res, 400, { error: 'cotisation_refusee', detail: String(iTxt).slice(0, 220) });
+      row = iJson[0];
+    }
+    cotisationId = row.id;
+  }
 
   // 2. Lire la cotisation (clé service)
   const cRes = await fetch(sbUrl + '/rest/v1/cotisations?id=eq.' + encodeURIComponent(cotisationId) + '&select=*', { headers: sbHeaders(sbKey) });

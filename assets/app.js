@@ -481,7 +481,7 @@
         bp.disabled = true; bp.textContent = 'Ouverture du paiement…';
         sb.auth.getSession().then(function (r) {
           var tok = (r.data && r.data.session && r.data.session.access_token) || '';
-          return fetch('/api/saspay/payer', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ tontine_id: id, tour: tour }) }).then(function (x) { return x.json(); });
+          return fetch('/api/saspay/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ tontine_id: id, tour: tour }) }).then(function (x) { return x.json(); });
         }).then(function (d) {
           if (d && d.checkout_url) { location.href = d.checkout_url; return; }
           bp.disabled = false; bp.textContent = 'Payer ' + fmt(t.montant) + ' par Mobile Money';
