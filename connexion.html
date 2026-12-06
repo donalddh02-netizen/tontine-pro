@@ -30,15 +30,7 @@
 <button type="submit" class="w-full inline-flex items-center justify-center rounded-md h-12 gradient-primary text-white font-semibold">Se connecter</button>
 <p id="auth-message" class="text-sm text-muted-foreground hidden"></p>
 </form>
-<div class="p-6 rounded-2xl border border-border bg-card">
-<p class="text-sm font-medium mb-3">Vous avez reçu un code par e-mail ?</p>
-<form id="otp-form" class="space-y-3">
-<div class="space-y-2"><label class="text-sm font-medium" for="otp-email">Adresse email</label><input id="otp-email" type="email" placeholder="vous@exemple.com" required class="flex w-full rounded-md border border-input bg-transparent px-3 py-2 h-11 text-base"></div>
-<div class="space-y-2"><label class="text-sm font-medium" for="otp-code">Code à 6 chiffres</label><input id="otp-code" type="text" inputmode="numeric" maxlength="6" placeholder="123456" required class="flex w-full rounded-md border border-input bg-transparent px-3 py-2 h-11 text-base tracking-widest"></div>
-<button type="submit" class="w-full inline-flex items-center justify-center rounded-md h-11 border border-input font-semibold">Valider mon adresse</button>
-<p id="otp-message" class="text-sm hidden"></p>
-</form>
-</div>
+<div class="p-4 rounded-2xl border border-border bg-card text-sm text-muted-foreground">Vous venez de créer un compte ? <a class="text-primary font-medium" href="/confirmation">Valider mon adresse e-mail</a></div>
 <p class="text-sm text-muted-foreground text-center">Pas encore de compte ? <a class="text-primary font-medium" href="/inscription">Créer ma tontine</a></p>
 </div>
 </section>
