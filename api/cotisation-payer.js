@@ -53,7 +53,7 @@ module.exports = async function handler(req, res) {
     const iRes = await fetch(url + '/rest/v1/cotisations', {
       method: 'POST',
       headers: Object.assign({}, serv, { Prefer: 'return=representation' }),
-      body: JSON.stringify({ tontine_id: tontineId, membre_id: membreId, user_id: user.id, tour: tour, montant: montant, statut: 'en_attente' })
+      body: JSON.stringify({ tontine_id: tontineId, membre_id: membreId, tour: tour, montant: montant, statut: 'en_attente' })
     });
     const iTxt = await iRes.text();
     let iJson = null;
