@@ -1,0 +1,49 @@
+// TontinePro - notifications SasPay (endpoint autonome)
+module.exports = async function handler(req, res) {
+  function repondre(code, objet) {
+    res.statusCode = code;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.end(JSON.stringify(objet));
+  }
+
+  try {
+    if (req.method !== 'POST') { repondre(200, { ok: true, service: 'tontinepro-hook' }); return; }
+
+    let brut = '';
+    if (typeof req.body === 'string') brut = req.body;
+    else if (req.body && typeof req.body === 'object') brut = JSON.stringify(req.body);
+    else {
+      const morceaux = [];
+      for await (const m of req) morceaux.push(m);
+      brut = Buffer.concat(morceaux).toString('utf8');
+    }
+
+    let p = {};
+    try { p = JSON.parse(brut || '{}'); } catch (e) { p = {}; }
+
+    const evenement = String(p.event || p.type || '');
+    const d = p.data || p.payload || p;
+    const meta = (d && (d.metadata || (d.transaction && d.transaction.metadata))) || {};
+    const cotisation = meta.cotisation_id || (d && d.cotisation_id) || null;
+
+    const url = process.env.SUPABASE_URL || 'https://hrbgnzmrlimwfszaphve.supabase.co';
+    const cle = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || '';
+
+    const paye = /success|succeeded|completed|paid|paye/i.test(evenement);
+
+    if (!paye || !cotisation || !cle) {
+      repondre(200, { ok: true, recu: evenement || 'sans_event', cotisation: cotisation || null });
+      return;
+    }
+
+    const r = await fetch(url + '/rest/v1/cotisations?id=eq.' + encodeURIComponent(cotisation), {
+      method: 'PATCH',
+      headers: { apikey: cle, Authorization: 'Bearer ' + cle, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      body: JSON.stringify({ statut: 'paye', saspay_status: 'PAID' })
+    });
+
+    repondre(200, { ok: r.ok, cotisation: cotisation, statut_http: r.status });
+  } catch (e) {
+    repondre(200, { ok: true, traite: false });
+  }
+};
