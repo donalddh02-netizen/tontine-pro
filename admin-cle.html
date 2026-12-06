@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>TontinePro — Activation des paiements</title>
+<style>
+:root{--navy:#0B1F2A;--navy2:#122C3A;--vert:#0E9F6E;--or:#E8B44A;--txt:#EAF2F6;--muet:#9FB4C1}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(1200px 600px at 20% -10%,#17465A 0%,var(--navy) 55%);color:var(--txt);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;align-items:center;justify-content:center;padding:24px}
+.carte{width:100%;max-width:520px;background:rgba(18,44,58,.92);border:1px solid rgba(232,180,74,.22);border-radius:20px;padding:26px 22px;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+h1{font-size:21px;margin:0 0 6px;letter-spacing:-.02em}
+p.sous{margin:0 0 20px;color:var(--muet);font-size:14px}
+label{display:block;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--or);margin:16px 0 6px;font-weight:600}
+input{width:100%;padding:13px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:#0E2531;color:var(--txt);font-size:15px}
+input:focus{outline:none;border-color:var(--vert);box-shadow:0 0 0 3px rgba(14,159,110,.22)}
+button{margin-top:22px;width:100%;padding:15px;border:0;border-radius:12px;background:linear-gradient(180deg,#12b47d,var(--vert));color:#04231A;font-weight:700;font-size:16px;letter-spacing:.01em}
+button:disabled{opacity:.6}
+#etat{margin-top:16px;font-size:14px;min-height:20px}
+.ok{color:#7BE0B4}.ko{color:#FF9B9B}
+.note{margin-top:18px;font-size:12.5px;color:var(--muet);border-top:1px solid rgba(255,255,255,.1);padding-top:14px}
+</style>
+</head>
+<body>
+<form class="carte" id="f" autocomplete="off">
+  <h1>Activer les paiements</h1>
+  <p class="sous">Ces clés restent sur le serveur et ne sont jamais réaffichées.</p>
+
+  <label for="code">Code d'activation</label>
+  <input id="code" name="code" placeholder="TP9K-4Q7M-2X8D" required>
+
+  <label for="saspay">Clé secrète SasPay</label>
+  <input id="saspay" name="saspay" placeholder="sk_live_…" required>
+
+  <label for="service">Clé Supabase « service_role » (facultatif)</label>
+  <input id="service" name="service" placeholder="eyJhbGciOi…">
+
+  <button id="b" type="submit">Enregistrer et tester</button>
+  <div id="etat"></div>
+
+  <div class="note">Page privée, non listée. Après l'enregistrement, fermez cet onglet : le code d'activation reste le seul moyen de modifier ces clés.</div>
+</form>
+<script>
+const f = document.getElementById('f'), b = document.getElementById('b'), etat = document.getElementById('etat');
+f.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  b.disabled = true; etat.className = ''; etat.textContent = 'Enregistrement…';
+  try {
+    const r = await fetch('/api/setup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: f.code.value.trim(),
+        saspay: f.saspay.value.trim(),
+        service: f.service.value.trim()
+      })
+    });
+    const d = await r.json();
+    if (!r.ok) {
+      etat.className = 'ko';
+      etat.textContent = d.error === 'code_invalide' ? "Code d'activation incorrect." : ('Échec : ' + (d.message || d.error || r.status));
+    } else {
+      etat.className = 'ok';
+      etat.textContent = 'Clés enregistrées. SasPay : ' + (d.saspay === 'cle_valide' ? 'clé valide ✓' : (d.saspay || 'non testée')) + (d.pret ? ' — paiements prêts.' : ' — il manque encore une clé.');
+      f.saspay.value = ''; f.service.value = '';
+    }
+  } catch (err) {
+    etat.className = 'ko'; etat.textContent = 'Réseau indisponible, réessayez.';
+  }
+  b.disabled = false;
+});
+</script>
+</body>
+</html>
