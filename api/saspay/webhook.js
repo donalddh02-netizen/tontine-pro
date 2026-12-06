@@ -1,66 +1,64 @@
-// TontinePro — réception des webhooks SasPay (validation serveur à serveur)
-const crypto = require('crypto');
-const { config } = require('../_config');
+// TontinePro — vérification d'un paiement SasPay et validation de la cotisation
+const API = 'https://api.saspay.me/api/v1';
 
+function json(res, code, data) {
+  res.status(code).setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.end(JSON.stringify(data));
+}
 function sbHeaders(key) {
   return { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' };
 }
 
-async function readRaw(req) {
-  if (typeof req.body === 'string') return req.body;
-  if (req.body && typeof req.body === 'object') return JSON.stringify(req.body);
-  const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
-  return Buffer.concat(chunks).toString('utf8');
-}
-
 module.exports = async function handler(req, res) {
-  if (req.method !== 'POST') { res.status(405).end('method_not_allowed'); return; }
+  if (req.method !== 'GET') return json(res, 405, { error: 'method_not_allowed' });
 
-  const raw = await readRaw(req);
-  const secretHook = process.env.SASPAY_WEBHOOK_SECRET;
+  const secret = process.env.SASPAY_SECRET_KEY;
+  const sbUrl = process.env.SUPABASE_URL;
+  const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!secret || !sbUrl || !sbKey) return json(res, 500, { error: 'configuration_incomplete' });
 
-  if (secretHook) {
-    const header = req.headers['x-saspay-signature'] || req.headers['saspay-signature'] || '';
-    const recu = String(header).replace(/^sha256=/, '');
-    const attendu = crypto.createHmac('sha256', secretHook).update(raw, 'utf8').digest('hex');
-    if (!recu || recu.length !== attendu.length ||
-        !crypto.timingSafeEqual(Buffer.from(recu), Buffer.from(attendu))) {
-      res.status(401).end('signature_invalide');
-      return;
-    }
-  }
+  const cotisationId = String((req.query && req.query.cotisation_id) || '');
+  if (!cotisationId) return json(res, 400, { error: 'cotisation_manquante' });
 
-  let payload = {};
-  try { payload = JSON.parse(raw || '{}'); } catch (e) { payload = {}; }
+  const cRes = await fetch(sbUrl + '/rest/v1/cotisations?id=eq.' + encodeURIComponent(cotisationId) + '&select=*', { headers: sbHeaders(sbKey) });
+  const rows = await cRes.json();
+  const cot = Array.isArray(rows) ? rows[0] : null;
+  if (!cot) return json(res, 404, { error: 'cotisation_introuvable' });
+  if (cot.statut === 'paye') return json(res, 200, { statut: 'paye', deja: true });
+  if (!cot.saspay_session_id) return json(res, 200, { statut: cot.statut || 'en_attente', session: null });
 
-  const event = payload.event || payload.type || '';
-  const data = payload.data || payload.payload || payload;
-  if (!/transaction\.success|payment\.succeeded|checkout\.(completed|paid)/i.test(String(event))) {
-    res.status(200).json({ ok: true, ignored: event || 'sans_event' });
-    return;
-  }
-
-  const cfg = await config();
-  const sbUrl = cfg.sbUrl;
-  const sbKey = cfg.sbKey;
-  const meta = (data && (data.metadata || (data.transaction && data.transaction.metadata))) || {};
-  const cotisationId = meta.cotisation_id || data.cotisation_id || null;
-  if (!sbUrl || !sbKey || !cotisationId) {
-    res.status(200).json({ ok: true, ignored: 'sans_cotisation' });
-    return;
-  }
-
-  await fetch(sbUrl + '/rest/v1/cotisations?id=eq.' + encodeURIComponent(cotisationId), {
-    method: 'PATCH',
-    headers: { ...sbHeaders(sbKey), Prefer: 'return=minimal' },
-    body: JSON.stringify({
-      statut: 'paye',
-      paye_le: new Date().toISOString(),
-      saspay_status: 'PAID',
-      saspay_transaction_id: data.id || data.transaction_id || null
-    })
+  const sRes = await fetch(API + '/checkout-sessions/' + encodeURIComponent(cot.saspay_session_id) + '/status/', {
+    headers: { Authorization: 'Bearer ' + secret, Accept: 'application/json' }
   });
+  const sTxt = await sRes.text();
+  let st;
+  try { st = JSON.parse(sTxt); } catch (e) { st = null; }
+  if (!sRes.ok || !st) return json(res, 502, { error: 'saspay_indisponible', detail: sTxt.slice(0, 300) });
 
-  res.status(200).json({ ok: true, cotisation: cotisationId });
+  const paye = st.status === 'PAID' || st.transaction_status === 'SUCCESS';
+  if (paye) {
+    await fetch(sbUrl + '/rest/v1/cotisations?id=eq.' + encodeURIComponent(cotisationId), {
+      method: 'PATCH',
+      headers: { ...sbHeaders(sbKey), Prefer: 'return=minimal' },
+      body: JSON.stringify({
+        statut: 'paye',
+        paye_le: new Date().toISOString(),
+        saspay_status: st.status || 'PAID',
+        saspay_transaction_id: st.transaction_id || null
+      })
+    });
+    await fetch(sbUrl + '/rest/v1/journal', {
+      method: 'POST',
+      headers: { ...sbHeaders(sbKey), Prefer: 'return=minimal' },
+      body: JSON.stringify([{ user_id: cot.user_id, type: 'paiement', message: 'Cotisation payée par SasPay', montant: cot.montant }])
+    });
+  } else {
+    await fetch(sbUrl + '/rest/v1/cotisations?id=eq.' + encodeURIComponent(cotisationId), {
+      method: 'PATCH',
+      headers: { ...sbHeaders(sbKey), Prefer: 'return=minimal' },
+      body: JSON.stringify({ saspay_status: st.status || 'PENDING' })
+    });
+  }
+
+  return json(res, 200, { statut: paye ? 'paye' : 'en_attente', saspay: st.status, transaction: st.transaction_status || null });
 };

@@ -1,6 +1,5 @@
 // TontinePro — création d'une session de paiement SasPay (serveur uniquement)
 const API = 'https://api.saspay.me/api/v1';
-const { config } = require('../_config');
 
 function json(res, code, data) {
   res.status(code).setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -14,11 +13,10 @@ function sbHeaders(key) {
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') return json(res, 405, { error: 'method_not_allowed' });
 
-  const cfg = await config();
-  const secret = cfg.secret;
-  const sbUrl = cfg.sbUrl;
-  const sbKey = cfg.sbKey;
-  const sbAnon = cfg.sbAnon;
+  const secret = process.env.SASPAY_SECRET_KEY;
+  const sbUrl = process.env.SUPABASE_URL;
+  const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const sbAnon = process.env.SUPABASE_ANON_KEY;
   if (!secret || !sbUrl || !sbKey || !sbAnon) {
     return json(res, 500, { error: 'configuration_incomplete', message: 'Variables SasPay ou Supabase manquantes.' });
   }
