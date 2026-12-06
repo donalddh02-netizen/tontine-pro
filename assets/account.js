@@ -8,7 +8,7 @@
   function msg(id, t, ok) { var el = $(id); if (!el) return; el.textContent = t; el.classList.remove('hidden'); el.className = 'text-sm mt-3 ' + (ok ? 'text-primary' : 'text-destructive'); }
 
   document.addEventListener('DOMContentLoaded', function () {
-    if (!ready) { txt('hello', "Le service de comptes n'est pas encore configuré."); return; }
+    if (!ready) { txt('hello', 'Service momentanément indisponible. Rechargez la page.'); return; }
     client.auth.getSession().then(function (r) {
       var s = r.data.session;
       if (!s) { window.location.href = '/connexion'; return; }

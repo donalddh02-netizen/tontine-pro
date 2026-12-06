@@ -1,7 +1,11 @@
 // TontinePro — espace connecté (parcours membre et administrateur)
 (function () {
   var sb = window.TP;
-  if (!sb) { return; }
+  if (!sb) {
+    var zone = document.getElementById('vue');
+    if (zone) zone.innerHTML = '<div class="p-6 rounded-2xl border border-border bg-card"><p class="font-semibold mb-1">Connexion au service impossible</p><p class="text-sm text-muted-foreground">Vérifiez votre connexion internet puis rechargez la page.</p></div>';
+    return;
+  }
   var $ = function (id) { return document.getElementById(id); };
   var fmt = function (n) { return (Number(n) || 0).toLocaleString('fr-FR') + ' FCFA'; };
   var dfr = function (v) { return v ? new Date(v).toLocaleDateString('fr-FR') : '—'; };
