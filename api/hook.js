@@ -29,7 +29,8 @@ module.exports = async function handler(req, res) {
     const url = process.env.SUPABASE_URL || 'https://hrbgnzmrlimwfszaphve.supabase.co';
     const cle = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || '';
 
-    const paye = /success|succeeded|completed|paid|paye/i.test(evenement);
+    const echec = /echou|échou|echec|échec|annul|cancel|fail|refus|expire/i.test(evenement);
+    const paye = !echec && !!evenement;
 
     if (!paye || !cotisation || !cle) {
       repondre(200, { ok: true, recu: evenement || 'sans_event', cotisation: cotisation || null });
