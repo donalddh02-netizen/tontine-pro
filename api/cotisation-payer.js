@@ -82,13 +82,14 @@ module.exports = async function handler(req, res) {
   const sTxt = await sRes.text();
   let sess = null;
   try { sess = JSON.parse(sTxt); } catch (e) {}
-  if (!sRes.ok || !sess || !sess.id) return json(res, 502, { error: 'saspay_refus', status: sRes.status, detail: String(sTxt).slice(0, 260) });
+  const donnees = (sess && sess.data) ? sess.data : sess;
+  if (!sRes.ok || !donnees || !donnees.id) return json(res, 502, { error: 'saspay_refus', status: sRes.status, detail: String(sTxt).slice(0, 260) });
 
-  const lien = sess.checkout_url || sess.payment_url || sess.url || null;
+  const lien = donnees.checkout_url || donnees.payment_url || donnees.url || null;
   await fetch(url + '/rest/v1/cotisations?id=eq.' + encodeURIComponent(cot.id), {
     method: 'PATCH',
     headers: Object.assign({}, serv, { Prefer: 'return=minimal' }),
-    body: JSON.stringify({ saspay_session_id: sess.id, saspay_status: 'PENDING', statut: 'en_attente' })
+    body: JSON.stringify({ saspay_session_id: donnees.id, saspay_status: 'PENDING', statut: 'en_attente' })
   });
 
   return json(res, 200, { ok: true, cotisation_id: cot.id, checkout_url: lien });
