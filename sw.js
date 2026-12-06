@@ -1,4 +1,4 @@
-const CACHE = 'tontinepro-v9';
+const CACHE = 'tontinepro-v10';
 const CORE = ['/', '/tarifs', '/a-propos', '/faq', '/contact', '/conditions', '/confidentialite',
   '/connexion', '/inscription', '/compte', '/app', '/assets/style.css'];
 
@@ -49,7 +49,7 @@ self.addEventListener('fetch', (e) => {
         }
         return resp;
       }).catch(() => cached);
-      return cached || reseau;
+      return reseau || cached;
     })
   );
 });
