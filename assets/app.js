@@ -390,22 +390,36 @@
   function vueVerification() {
     var attente = S.c.filter(function (c) { return c.statut !== 'paye'; });
     var payes = S.c.filter(function (c) { return c.statut === 'paye'; });
-    return '<h1 class="text-2xl font-bold mb-4">Vérification iKeePay</h1>' +
-      '<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">' + carte('Confirmées', payes.length) + carte('En attente', attente.length) + carte('À vérifier', 0) + carte('Total', S.c.length) + '</div>' +
+    return '<h1 class="text-2xl font-bold mb-4">Paiements SasPay</h1>' +
+      '<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">' + carte('Confirmées', payes.length) + carte('En attente', attente.length) + carte('À régler', attente.length) + carte('Total', S.c.length) + '</div>' +
       '<div class="mt-6 p-5 rounded-2xl border border-border bg-card"><h2 class="font-semibold mb-3">Transactions</h2>' +
       (S.c.length ? '<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-muted-foreground border-b border-border"><th class="py-2">Membre</th><th class="py-2">Tontine</th><th class="py-2">Montant</th><th class="py-2">Statut</th><th class="py-2"></th></tr></thead><tbody>' + S.c.slice(0, 50).map(function (c) {
         var m = S.m.filter(function (x) { return x.id === c.membre_id; })[0];
         var t = S.t.filter(function (x) { return x.id === c.tontine_id; })[0];
-        return '<tr class="border-b border-border"><td class="py-2">' + esc(m ? m.nom : '—') + '</td><td class="py-2">' + esc(t ? t.nom : '—') + '</td><td class="py-2">' + fmt(c.montant) + '</td><td class="py-2">' + (c.statut === 'paye' ? 'Confirmé' : 'En attente') + '</td><td class="py-2 text-right">' + (c.statut === 'paye' ? '' : '<button class="btn-verif text-xs px-3 py-2 rounded-md border border-input" data-c="' + c.id + '">Vérifier</button>') + '</td></tr>';
+        return '<tr class="border-b border-border"><td class="py-2">' + esc(m ? m.nom : '—') + '</td><td class="py-2">' + esc(t ? t.nom : '—') + '</td><td class="py-2">' + fmt(c.montant) + '</td><td class="py-2">' + (c.statut === 'paye' ? 'Confirmé' : 'En attente') + '</td><td class="py-2 text-right">' + (c.statut === 'paye' ? '' : '<button class="btn-payer text-xs px-3 py-2 rounded-md gradient-primary text-white font-semibold" data-c="' + c.id + '">Payer avec SasPay</button>') + '</td></tr>';
       }).join('') + '</tbody></table></div>' : '<p class="text-sm text-muted-foreground">Aucune transaction.</p>') + '</div>';
   }
 
   function lierVerification() {
-    Array.prototype.forEach.call(document.querySelectorAll('.btn-verif'), function (b) {
+    Array.prototype.forEach.call(document.querySelectorAll('.btn-payer'), function (b) {
       b.addEventListener('click', function () {
-        sb.from('cotisations').update({ statut: 'paye', paye_le: new Date().toISOString() }).eq('id', b.getAttribute('data-c')).then(function (r) {
-          if (r.error) { message(r.error.message, false); return; }
-          message('Paiement confirmé.', true); recharger();
+        var id = b.getAttribute('data-c');
+        b.disabled = true; b.textContent = 'Ouverture…';
+        sb.auth.getSession().then(function (r) {
+          var tok = r.data && r.data.session ? r.data.session.access_token : null;
+          if (!tok) { message('Reconnectez-vous pour payer.', false); b.disabled = false; b.textContent = 'Payer avec SasPay'; return; }
+          fetch('/api/saspay/checkout', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok },
+            body: JSON.stringify({ cotisation_id: id })
+          }).then(function (x) { return x.json(); }).then(function (d) {
+            if (d && d.checkout_url) { window.location.href = d.checkout_url; return; }
+            message((d && d.message) || 'Le paiement SasPay n\'a pas pu être ouvert.', false);
+            b.disabled = false; b.textContent = 'Payer avec SasPay';
+          }).catch(function () {
+            message('Connexion au paiement impossible.', false);
+            b.disabled = false; b.textContent = 'Payer avec SasPay';
+          });
         });
       });
     });
@@ -621,4 +635,23 @@
     var sel = $('menu-mobile');
     if (sel) sel.addEventListener('change', function () { location.hash = sel.value; });
   });
+})();
+
+// Retour depuis la page de paiement SasPay
+(function () {
+  if (!/paiement=/.test(location.search)) return;
+  var id = decodeURIComponent((location.search.match(/paiement=([^&]+)/) || [])[1] || '');
+  if (!id) return;
+  fetch('/api/saspay/status?cotisation_id=' + encodeURIComponent(id))
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      var ok = d && d.statut === 'paye';
+      var bar = document.createElement('div');
+      bar.style.cssText = 'position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:9999;padding:12px 18px;border-radius:14px;font:600 14px Inter,sans-serif;color:#fff;box-shadow:0 8px 24px rgba(11,31,42,.25);background:' + (ok ? '#0E9F6E' : '#0B1F2A');
+      bar.textContent = ok ? 'Paiement confirmé. Merci !' : 'Paiement en cours de vérification.';
+      document.body.appendChild(bar);
+      setTimeout(function () { bar.remove(); }, 6000);
+      if (ok && window.history.replaceState) window.history.replaceState({}, '', '/espace');
+    })
+    .catch(function () {});
 })();
