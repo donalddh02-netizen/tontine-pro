@@ -457,19 +457,38 @@
     var cases = '';
     for (var i = 1; i <= nb; i++) {
       var faite = c.some(function (x) { return x.tour === i; });
-      cases += '<button class="case text-xs h-9 rounded-md border ' + (faite ? 'bg-primary text-white border-primary' : 'border-input') + '" data-t="' + i + '">' + i + '</button>';
+      var enAtt = cotsDe(id).filter(function (x) { return x.tour === i && x.statut !== 'paye'; }).length > 0;
+      cases += '<button class="case text-xs h-9 rounded-md border ' + (faite ? 'bg-primary text-white border-primary' : (enAtt ? 'attente' : 'border-input')) + '" data-t="' + i + '" data-etat="' + (faite ? 'paye' : (enAtt ? 'attente' : 'libre')) + '">' + i + '</button>';
     }
     var admin = estAdminT(t);
     return '<a href="#/individuelles" class="text-sm text-primary">← Tontines individuelles</a>' +
       '<div class="mt-3 p-5 rounded-2xl border border-border bg-card"><h1 class="text-xl font-bold">' + esc(t.nom) + '</h1><p class="text-sm text-muted-foreground">' + fmt(t.montant) + ' / ' + esc(t.frequence) + '</p>' +
       '<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 text-sm"><div><p class="text-muted-foreground">Versées</p><p class="font-semibold">' + c.length + '/' + nb + '</p></div><div><p class="text-muted-foreground">Total cotisé</p><p class="font-semibold">' + fmt(c.reduce(function (s, x) { return s + x.montant; }, 0)) + '</p></div><div><p class="text-muted-foreground">Vous recevrez</p><p class="font-semibold">' + fmt(Math.max(0, (nb - 1) * t.montant)) + '</p></div><div><p class="text-muted-foreground">Restantes</p><p class="font-semibold">' + (nb - c.length) + '</p></div></div></div>' +
-      '<div class="mt-5 p-5 rounded-2xl border border-border bg-card"><h2 class="font-semibold mb-3">Carnet de cotisation</h2><div class="grid grid-cols-8 sm:grid-cols-10 gap-2">' + cases + '</div>' +
+      '<div class="mt-5 p-5 rounded-2xl border border-border bg-card"><h2 class="font-semibold mb-3">Carnet de cotisation</h2><div class="grid grid-cols-7 sm:grid-cols-10 gap-2">' + cases + '</div>' +
+      (c.length < nb ? '<button id="btn-payer-cot" class="mt-4 w-full h-12 rounded-xl gradient-primary text-white font-semibold text-sm">Payer ' + fmt(t.montant) + ' par Mobile Money</button><p class="text-[11px] text-muted-foreground mt-2">La case se valide automatiquement dès que SasPay confirme le paiement.</p>' : '<p class="text-sm text-muted-foreground mt-3">Carnet complet : toutes les cotisations sont versées.</p>') +
       (admin ? '<p class="text-xs text-muted-foreground mt-3">Cliquez sur une case pour enregistrer ou annuler une cotisation.</p>' : '') + '</div>' +
       '<div class="mt-5 p-5 rounded-2xl border border-border bg-card"><h2 class="font-semibold mb-2">Retrait</h2><p class="text-sm text-muted-foreground">' + (c.length < 2 ? 'Vous devez cotiser au moins 2 fois pour demander un retrait.' : 'Vous pouvez demander un retrait depuis « Mon solde & retraits ».') + '</p><a href="#/retraits" class="inline-block mt-3 text-sm text-primary font-medium">Aller aux retraits →</a></div>';
   }
 
   function lierIndividuelle(id) {
     var t = S.t.filter(function (x) { return x.id === id; })[0];
+    var bp = document.getElementById('btn-payer-cot');
+    if (bp && t) {
+      bp.addEventListener('click', function () {
+        var deja = cotsDe(id).filter(function (x) { return x.statut === 'paye'; }).map(function (x) { return x.tour; });
+        var tour = 1;
+        for (var i = 1; i <= (t.nb_paiements || 1); i++) { if (deja.indexOf(i) < 0) { tour = i; break; } }
+        bp.disabled = true; bp.textContent = 'Ouverture du paiement…';
+        sb.auth.getSession().then(function (r) {
+          var tok = (r.data && r.data.session && r.data.session.access_token) || '';
+          return fetch('/api/saspay/payer', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ tontine_id: id, tour: tour }) }).then(function (x) { return x.json(); });
+        }).then(function (d) {
+          if (d && d.checkout_url) { location.href = d.checkout_url; return; }
+          bp.disabled = false; bp.textContent = 'Payer ' + fmt(t.montant) + ' par Mobile Money';
+          message((d && d.error) ? 'Paiement indisponible : ' + d.error : 'Paiement indisponible pour le moment.', false);
+        }).catch(function () { bp.disabled = false; bp.textContent = 'Payer ' + fmt(t.montant) + ' par Mobile Money'; message('Connexion impossible.', false); });
+      });
+    }
     if (!t || !estAdminT(t)) return;
     Array.prototype.forEach.call(document.querySelectorAll('.case'), function (b) {
       b.addEventListener('click', function () {
@@ -479,6 +498,18 @@
         sb.from('cotisations').insert({ tontine_id: id, membre_id: membresDe(id)[0].id, tour: tour, montant: t.montant, statut: 'paye', paye_le: new Date().toISOString() }).then(function () { rechargerIndiv(id); });
       });
     });
+  }
+
+  function verifierPaiementRetour() {
+    try {
+      var m = /[?&]paiement=([^&]+)/.exec(location.search || '');
+      if (!m) return;
+      fetch('/api/saspay/status?cotisation_id=' + encodeURIComponent(decodeURIComponent(m[1]))).then(function (r) { return r.json(); }).then(function (d) {
+        if (d && d.statut === 'paye') { message('Paiement confirmé, case validée.', true); charger().then(function () { rendre(); }); }
+        else { message('Paiement en attente de confirmation.', false); }
+        history.replaceState(null, '', '/espace');
+      }).catch(function () {});
+    } catch (e) {}
   }
 
   function rechargerIndiv(id) { charger().then(function () { location.hash = '#/individuelle/' + id; rendre(); }); }
@@ -752,7 +783,7 @@
       sb.from('profiles').select('*').eq('id', S.user.id).maybeSingle().then(function (p) {
         S.profil = p.data || {};
         S.isAdmin = S.profil.role === 'admin';
-        charger().then(rendre);
+        charger().then(function () { rendre(); verifierPaiementRetour(); });
       });
     });
     window.addEventListener('hashchange', rendre);
