@@ -1,41 +1,83 @@
-// TontinePro — thème clair / sombre
+// TontinePro — thème clair / sombre + barre d'en-tête (langue, profil)
 (function () {
   var CLE = 'tp-theme';
   var racine = document.documentElement;
-  function icone(t) {
+
+  function session() {
+    try { return JSON.parse(localStorage.getItem('tontinepro-session-v2') || 'null'); } catch (e) { return null; }
+  }
+  function initiales() {
+    var s = session();
+    var u = s && (s.user || (s.currentSession && s.currentSession.user));
+    if (!u) return '';
+    var meta = u.user_metadata || {};
+    var nom = meta.full_name || meta.name || '';
+    if (nom) {
+      var p = nom.trim().split(/\s+/);
+      return ((p[0] || '')[0] || '').toUpperCase() + ((p[1] || '')[0] || '').toUpperCase();
+    }
+    return ((u.email || '?')[0] || '?').toUpperCase();
+  }
+  function toast(t) {
+    var z = document.createElement('div');
+    z.textContent = t;
+    z.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999;background:#0B1F2A;color:#fff;padding:10px 16px;border-radius:12px;font:500 14px Inter,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.25)';
+    document.body.appendChild(z);
+    setTimeout(function () { z.remove(); }, 3000);
+  }
+  function dessinerIcone() {
     var b = document.getElementById('tp-theme-btn');
     if (!b) return;
-    b.textContent = t === 'dark' ? '\u2600\uFE0F' : '\uD83C\uDF19';
-    b.title = t === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre';
+    var sombre = racine.getAttribute('data-theme') === 'dark';
+    b.textContent = sombre ? '\u2600\uFE0F' : '\uD83C\uDF19';
+    b.title = sombre ? 'Passer en mode clair' : 'Passer en mode sombre';
     b.setAttribute('aria-label', b.title);
   }
   function appliquer(t) {
     racine.setAttribute('data-theme', t);
     try { localStorage.setItem(CLE, t); } catch (e) {}
-    icone(t);
+    dessinerIcone();
   }
   var courant;
-  try { courant = localStorage.getItem(CLE); } catch (e) { courant = null; }
+  try { courant = localStorage.getItem(CLE); } catch (e) {}
   if (!courant) courant = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
   appliquer(courant);
 
-  function poserBouton() {
-    if (document.getElementById('tp-theme-btn')) return;
+  function poserBarre() {
+    if (document.getElementById('tp-topbar')) return;
     var header = document.querySelector('header');
     if (!header) return;
-    var b = document.createElement('button');
-    b.id = 'tp-theme-btn';
-    b.type = 'button';
-    b.className = 'p-2 rounded-lg hover:bg-muted';
-    b.style.marginLeft = '4px';
-    b.addEventListener('click', function () {
+    var cible = header.querySelector('.flex.h-16') || header.querySelector('div.flex') || header;
+
+    var barre = document.createElement('div');
+    barre.id = 'tp-topbar';
+    barre.className = 'tp-topbar';
+
+    var bouton = document.createElement('button');
+    bouton.id = 'tp-theme-btn';
+    bouton.type = 'button';
+    bouton.className = 'tp-ico';
+    bouton.addEventListener('click', function () {
       appliquer(racine.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
     });
-    var cible = header.querySelector('.hidden.md\\:flex') || header.querySelector('div.hidden') || header.querySelector('button[aria-label="Menu"]');
-    if (cible && cible.parentNode) cible.parentNode.insertBefore(b, cible);
-    else header.appendChild(b);
-    icone(racine.getAttribute('data-theme'));
+    barre.appendChild(bouton);
+
+    var fr = document.createElement('button');
+    fr.type = 'button'; fr.className = 'tp-lang actif'; fr.textContent = 'Fr';
+    fr.addEventListener('click', function () { fr.classList.add('actif'); en.classList.remove('actif'); });
+    var en = document.createElement('button');
+    en.type = 'button'; en.className = 'tp-lang'; en.textContent = 'En';
+    en.addEventListener('click', function () { en.classList.add('actif'); fr.classList.remove('actif'); toast('Version anglaise en préparation.'); });
+    barre.appendChild(fr); barre.appendChild(en);
+
+    var av = document.createElement('a');
+    av.href = '/compte'; av.className = 'tp-avatar';
+    av.textContent = initiales() || '\u25CF';
+    barre.appendChild(av);
+
+    cible.appendChild(barre);
+    dessinerIcone();
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', poserBouton);
-  else poserBouton();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', poserBarre);
+  else poserBarre();
 })();

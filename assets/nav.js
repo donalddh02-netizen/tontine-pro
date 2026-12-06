@@ -21,6 +21,7 @@
   });
   var bouton = 'inline-flex items-center justify-center rounded-md text-sm font-medium px-4 py-2 h-10 ';
   function appliquer(session) {
+    if (document.body) document.body.classList.toggle('connecte', !!session);
     var header = document.querySelector('header');
     if (!header) return;
     var lien = header.querySelector('a[href="/connexion"]');
