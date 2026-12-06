@@ -750,6 +750,8 @@
     var bm = $('btn-menu-mobile'), dr = $('drawer'), fd = $('drawer-fond');
     function fermerMenu() { if (dr) dr.classList.remove('ouvert'); if (fd) fd.classList.add('hidden'); }
     if (bm && dr) bm.addEventListener('click', function () { dr.classList.add('ouvert'); if (fd) fd.classList.remove('hidden'); });
+    var bh = document.querySelector('header button[aria-label="Menu"]');
+    if (bh && dr) bh.addEventListener('click', function (e) { e.preventDefault(); dr.classList.add('ouvert'); if (fd) fd.classList.remove('hidden'); });
     if (fd) fd.addEventListener('click', fermerMenu);
     if (dr) dr.addEventListener('click', function (e) { var a = e.target && e.target.closest ? e.target.closest('a') : null; if (a) fermerMenu(); });
     window.addEventListener('hashchange', fermerMenu);

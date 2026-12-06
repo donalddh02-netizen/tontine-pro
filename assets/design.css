@@ -189,3 +189,6 @@ html[data-theme="light"] .tp-avatar{background:linear-gradient(135deg,#0E9F6E,#1
   header .text-xl{font-size:17px}
   header img.h-9{height:30px;width:30px}
 }
+
+/* Menu accessible uniquement par l'icône en haut à droite */
+body.tp-app #btn-menu-mobile{display:none!important}
