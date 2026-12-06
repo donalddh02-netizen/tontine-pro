@@ -196,3 +196,13 @@ html[data-theme="light"] .tp-avatar{background:linear-gradient(135deg,#0E9F6E,#1
 
 /* Menu accessible uniquement par l'icône en haut à droite */
 body.tp-app #btn-menu-mobile{display:none!important}
+
+/* Menu toujours accessible, sans dépendre du script */
+@media (max-width:1023px){
+  body.tp-app #drawer{position:static!important;transform:none!important;width:auto!important;max-width:none!important;height:auto!important;background:transparent!important;color:inherit!important;box-shadow:none!important;border-radius:0!important;padding:0!important;overflow:visible!important;margin-bottom:16px}
+  body.tp-app #drawer *{color:inherit!important}
+  body.tp-app header button[aria-label="Menu"]{display:none!important}
+}
+@media (min-width:1024px){
+  body.tp-app #drawer{position:static!important;transform:none!important;width:auto!important;background:transparent!important;box-shadow:none!important;border-radius:0!important;padding:0!important}
+}
