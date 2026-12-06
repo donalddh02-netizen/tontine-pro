@@ -419,14 +419,22 @@
       if (wa.replace(/\D/g, '').length < 8) return erreur('Numéro WhatsApp invalide.');
       if (!ok || !ok.checked) return erreur('Veuillez accepter les conditions d\'utilisation.');
       b.disabled = true;
-      sb.auth.getSession().then(function (r) {
-        var s = r.data && r.data.session;
-        if (s && s.access_token) return s.access_token;
-        return sb.auth.refreshSession().then(function (r2) {
-          var s2 = r2.data && r2.data.session;
-          return s2 ? s2.access_token : '';
+      (function () {
+        function local() {
+          try {
+            var o = JSON.parse(localStorage.getItem('tontinepro-session-v2') || '{}');
+            return o.access_token || (o.currentSession && o.currentSession.access_token) || '';
+          } catch (e) { return ''; }
+        }
+        return sb.auth.getSession().then(function (r) {
+          var s = r.data && r.data.session;
+          if (s && s.access_token) return s.access_token;
+          return sb.auth.refreshSession().then(function (r2) {
+            var s2 = r2.data && r2.data.session;
+            return (s2 && s2.access_token) || local();
+          });
         });
-      }).then(function (jeton) {
+      })().then(function (jeton) {
         if (!jeton) { b.disabled = false; return erreur('Session expirée. Reconnectez-vous.'); }
         return fetch('/api/tontine-create', {
           method: 'POST',
