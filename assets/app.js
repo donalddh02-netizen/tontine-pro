@@ -8,6 +8,8 @@
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); };
   var S = { user: null, profil: {}, isAdmin: false, t: [], m: [], c: [], r: [], j: [], cfg: { commission_retrait: 10, limite_retrait: 200000 }, wiz: { step: 1, data: {} } };
 
+  var GROUPES_EN_PAUSE = true; // Tontines de groupe en pause : badge « Bientôt ».
+
   var MENU = [
     ['/tableau', 'Tableau de bord', 'principal'],
     ['/revenus', 'Revenus', 'principal'],
@@ -71,11 +73,11 @@
       if (!zone) return;
       zone.innerHTML = MENU.filter(function (x) { return x[2] === groupe; }).map(function (x) {
         var actif = courant.indexOf(x[0]) === 0;
-        return '<a href="#' + x[0] + '" class="block px-2 py-2 rounded-lg ' + (actif ? 'bg-primary/10 text-primary font-medium' : 'text-muted-foreground hover:bg-muted') + '">' + x[1] + '</a>';
+        return '<a href="#' + x[0] + '" class="block px-2 py-2 rounded-lg ' + (actif ? 'bg-primary/10 text-primary font-medium' : 'text-muted-foreground hover:bg-muted') + '">' + x[1] + (GROUPES_EN_PAUSE && x[0] === '/groupes' ? ' <span style="font-size:10px;padding:1px 6px;border-radius:999px;background:rgba(245,158,11,.16);color:#B45309;margin-left:6px;white-space:nowrap">Bientôt</span>' : '') + '</a>';
       }).join('');
       var sel = $('menu-mobile');
       if (sel && groupe === 'principal') {
-        sel.innerHTML = MENU.map(function (x) { return '<option value="#' + x[0] + '"' + (courant.indexOf(x[0]) === 0 ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('');
+        sel.innerHTML = MENU.map(function (x) { return '<option value="#' + x[0] + '"' + (courant.indexOf(x[0]) === 0 ? ' selected' : '') + '>' + x[1] + (GROUPES_EN_PAUSE && x[0] === '/groupes' ? ' (bientôt)' : '') + '</option>'; }).join('');
       }
     });
     var u = $('menu-user');
@@ -94,18 +96,23 @@
     return '<h1 class="text-2xl font-bold mb-1">Tableau de bord</h1><p class="text-sm text-muted-foreground mb-6">' + (S.isAdmin ? 'Espace administrateur' : 'Votre espace') + ' · ' + dfr(new Date()) + '</p>' +
       '<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">' +
       carte('Total collecté', fmt(total)) + carte('Commissions (' + (S.cfg.commission_retrait || 10) + ' %)', fmt(comm)) +
-      carte('Cotisations en attente', attente) + carte('Groupes', mesTontines('groupe').length) + '</div>' +
+      carte('Cotisations en attente', attente) + carte('Groupes' + (GROUPES_EN_PAUSE ? ' · bientôt' : ''), mesTontines('groupe').length) + '</div>' +
       '<div class="mt-6 p-5 rounded-2xl border border-border bg-card"><h2 class="font-semibold mb-3">Dernières activités</h2>' +
       (S.j.length ? '<ul class="space-y-2 text-sm">' + S.j.slice(0, 8).map(function (e) { return '<li class="flex justify-between gap-3"><span>' + esc(e.message) + '</span><span class="text-muted-foreground whitespace-nowrap">' + dfr(e.created_at) + '</span></li>'; }).join('') + '</ul>' : '<p class="text-sm text-muted-foreground">Aucune activité pour l\'instant.</p>') + '</div>';
   }
 
   function vueGroupes() {
     var liste = mesTontines('groupe');
-    return '<div class="flex items-center justify-between mb-4"><div><h1 class="text-2xl font-bold">Mes groupes</h1><p class="text-sm text-muted-foreground">' + liste.length + ' tontine(s)</p></div><a href="#/nouvelle" class="inline-flex items-center rounded-md h-10 px-4 gradient-primary text-white font-semibold text-sm">+ Nouvelle tontine</a></div>' +
+    return '<div class="mb-4 p-4 rounded-2xl" style="background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.35)"><p class="font-semibold" style="color:#B45309">Tontines de groupe en pause</p><p class="text-sm text-muted-foreground mt-1">La création de nouveaux groupes est suspendue le temps de finaliser les parcours. Vos groupes existants restent consultables.</p></div>' + '<div class="flex items-center justify-between mb-4"><div><h1 class="text-2xl font-bold">Mes groupes</h1><p class="text-sm text-muted-foreground">' + liste.length + ' tontine(s)</p></div><span class="inline-flex items-center rounded-md h-10 px-4 font-semibold text-sm" style="background:rgba(148,163,184,.18);color:#64748b;cursor:not-allowed">Bientôt disponible</span></div>' +
       (liste.length ? '<div class="grid grid-cols-1 md:grid-cols-2 gap-4">' + liste.map(function (t) {
         var mb = membresDe(t.id); var payes = cotsDe(t.id).filter(function (c) { return c.statut === 'paye'; });
         return '<a href="#/groupe/' + t.id + '" class="block p-5 rounded-2xl border border-border bg-card hover:border-primary"><div class="flex justify-between gap-2"><p class="font-semibold">' + esc(t.nom) + '</p><span class="text-xs px-2 py-1 rounded-full bg-primary/10 text-primary">' + (t.statut === 'active' ? 'Actif' : t.statut) + '</span></div><p class="text-sm text-muted-foreground mt-1">' + mb.length + ' membres · ' + fmt(t.montant) + ' · ' + esc(t.frequence) + '</p><p class="text-xs text-muted-foreground mt-2">' + payes.length + ' cotisation(s) validée(s)</p></a>';
-      }).join('') + '</div>' : '<div class="p-8 rounded-2xl border border-dashed border-border text-center"><p class="text-sm text-muted-foreground">Aucun groupe pour l\'instant.</p><a href="#/nouvelle" class="inline-flex items-center rounded-md h-10 px-4 mt-3 gradient-primary text-white font-semibold text-sm">Créer ma première tontine</a></div>');
+      }).join('') + '</div>' : '<div class="p-8 rounded-2xl border border-dashed border-border text-center"><p class="text-sm text-muted-foreground">Aucun groupe pour l\'instant.</p><span class="inline-flex items-center rounded-md h-10 px-4 mt-3 font-semibold text-sm" style="background:rgba(148,163,184,.18);color:#64748b">Bientôt disponible</span></div>');
+  }
+
+  function vuePauseGroupes() {
+    return '<h1 class="text-2xl font-bold mb-1">Créer une tontine de groupe</h1><p class="text-sm text-muted-foreground mb-5">Bientôt disponible</p>' +
+      '<div class="p-6 rounded-2xl border border-border bg-card"><p class="font-semibold mb-2">Les tontines de groupe sont en pause</p><p class="text-sm text-muted-foreground">Nous finalisons les parcours de groupe (membres, tours, tirages) avant de les rouvrir. En attendant, vous pouvez créer et gérer une tontine individuelle.</p><a href="#/individuelles" class="inline-flex items-center rounded-md h-10 px-4 mt-4 gradient-primary text-white font-semibold text-sm">Aller aux tontines individuelles</a></div>';
   }
 
   function vueNouvelle() {
@@ -576,7 +583,7 @@
     if (route === '/tableau') { html = vueTableau(); }
     else if (route === '/revenus') { html = vueRevenus(); }
     else if (route === '/groupes') { html = vueGroupes(); }
-    else if (route === '/nouvelle') { html = vueNouvelle(); apres = lierNouvelle; }
+    else if (route === '/nouvelle') { if (GROUPES_EN_PAUSE) { html = vuePauseGroupes(); } else { html = vueNouvelle(); apres = lierNouvelle; } }
     else if (route === '/groupe') { html = vueGroupe(id); apres = function () { lierGroupe(id); }; }
     else if (route === '/individuelles') { html = vueIndividuelles(); apres = lierIndividuelles; }
     else if (route === '/individuelle') { html = vueIndividuelle(id); apres = function () { lierIndividuelle(id); }; }
