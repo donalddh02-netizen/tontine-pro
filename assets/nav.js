@@ -33,6 +33,17 @@
       boite.innerHTML = '<a href="/connexion"><button class="' + bouton + 'hover:bg-muted">Se connecter</button></a>' +
         '<a href="/inscription"><button class="' + bouton + 'gradient-primary text-white font-semibold">Créer ma tontine</button></a>';
     }
+    var mob = document.getElementById('mobile-menu');
+    if (mob) {
+      var liens = mob.querySelectorAll('a[href="/connexion"], a[href="/inscription"]');
+      for (var i = 0; i < liens.length; i++) {
+        var a = liens[i];
+        if (session && a.getAttribute('href') === '/connexion') { a.setAttribute('href', '/espace'); a.textContent = 'Mes tontines'; }
+        else if (session && a.getAttribute('href') === '/inscription') { a.setAttribute('href', '/compte'); a.textContent = 'Mon compte'; }
+        else if (!session && a.getAttribute('href') === '/espace') { a.setAttribute('href', '/connexion'); a.textContent = 'Se connecter'; }
+        else if (!session && a.getAttribute('href') === '/compte') { a.setAttribute('href', '/inscription'); a.textContent = 'Créer ma tontine'; }
+      }
+    }
   }
   c.auth.getSession().then(function (r) { appliquer(r.data.session); });
   c.auth.onAuthStateChange(function (_e, s) { appliquer(s); });

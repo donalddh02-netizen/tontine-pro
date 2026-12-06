@@ -123,3 +123,8 @@ body.tp-app .bg-muted{background:#0E2531!important}
 body.tp-app .bg-background{background:#0B1F2A!important}
 body.tp-app h1,body.tp-app h2,body.tp-app h3{color:#F2F7FA}
 body.tp-app .gradient-primary{color:#04231A!important}
+
+body.tp-app .gradient-hero{background:linear-gradient(155deg,#0E2531 0%,#12303D 55%,#17465A 100%)!important;border:1px solid rgba(232,180,74,.18);border-radius:18px}
+body.tp-app .gradient-hero h1,body.tp-app .gradient-hero h2,body.tp-app .gradient-hero p,body.tp-app .gradient-hero span{color:#F2F7FA!important}
+body.tp-app #mobile-menu{background:#0E2531!important;border-top:1px solid rgba(255,255,255,.08)!important}
+body.tp-app #mobile-menu a{color:#C9DAE3!important}
