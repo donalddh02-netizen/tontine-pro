@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>TontinePro — mise à jour</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0B1F2A;color:#EAF2F6;font:16px/1.5 Inter,system-ui,sans-serif;text-align:center;padding:24px}
+h1{font-size:20px;margin:0 0 10px}p{color:#9FB4C1;font-size:14px;margin:0}
+</style>
+</head>
+<body>
+<div>
+  <h1>Mise à jour en cours…</h1>
+  <p>L'ancienne copie est effacée, la nouvelle version s'ouvre.</p>
+</div>
+<script>
+(async function () {
+  try {
+    if ('serviceWorker' in navigator) {
+      var regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(function (r) { return r.unregister(); }));
+    }
+  } catch (e) {}
+  try {
+    if (window.caches) {
+      var noms = await caches.keys();
+      await Promise.all(noms.map(function (n) { return caches.delete(n); }));
+    }
+  } catch (e) {}
+  try { localStorage.removeItem('tp_version'); } catch (e) {}
+  location.replace('/?maj=' + Date.now());
+})();
+</script>
+</body>
+</html>
