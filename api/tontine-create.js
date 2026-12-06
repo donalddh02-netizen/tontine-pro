@@ -20,7 +20,9 @@ module.exports = async function handler(req, res) {
   if (!jeton && corps.access_token) jeton = String(corps.access_token);
   if (!jeton) return json(res, 401, { error: 'non_connecte' });
 
-  const rUser = await fetch(url + '/auth/v1/user', { headers: { apikey: cle, Authorization: 'Bearer ' + jeton } });
+  const anon = process.env.SUPABASE_ANON_KEY || cle;
+  let rUser = await fetch(url + '/auth/v1/user', { headers: { apikey: anon, Authorization: 'Bearer ' + jeton } });
+  if (!rUser.ok) rUser = await fetch(url + '/auth/v1/user', { headers: { apikey: cle, Authorization: 'Bearer ' + jeton } });
   if (!rUser.ok) return json(res, 401, { error: 'non_connecte' });
   const user = await rUser.json();
 
