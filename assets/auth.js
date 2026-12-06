@@ -33,8 +33,8 @@
           } }
         }).then(function (r) {
           if (r.error) return msg(r.error.message, false);
-          msg('Compte créé. Saisissez le code reçu par e-mail.', true);
           signup.reset();
+          if (r.data && r.data.session) { window.location.href = '/espace'; return; }
           window.location.href = '/confirmation?email=' + encodeURIComponent(email);
         }).catch(function () { msg('Connexion impossible pour le moment.', false); });
       });
