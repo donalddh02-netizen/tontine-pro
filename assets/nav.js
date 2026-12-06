@@ -1,50 +1,103 @@
-// TontinePro — en-tête adapté à la session
+// TontinePro — application installable, hors-ligne et interactions
 (function () {
-  var cfg = window.TONTINE_CONFIG || {};
-  var CLE = 'tontinepro-session-v2';
-
-  function sessionStockee() {
-    try {
-      var brut = localStorage.getItem(CLE);
-      if (!brut) return null;
-      var o = JSON.parse(brut);
-      return (o && (o.access_token || (o.currentSession && o.currentSession.access_token))) ? o : null;
-    } catch (e) { return null; }
-  }
-
-  // Affichage immédiat à partir du stockage local
-  if (sessionStockee()) appliquer({ local: true });
-
-  if (!cfg.supabaseUrl || !window.supabase) return;
-  var c = window.TP || window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
-    auth: { persistSession: true, autoRefreshToken: true, storageKey: 'tontinepro-session-v2' }
-  });
-  var bouton = 'inline-flex items-center justify-center rounded-md text-sm font-medium px-4 py-2 h-10 ';
-  function appliquer(session) {
-    var header = document.querySelector('header');
-    if (!header) return;
-    var lien = header.querySelector('a[href="/connexion"]');
-    if (!lien) return;
-    var boite = lien.parentElement;
-    if (session) {
-      boite.innerHTML = '<a href="/espace"><button class="' + bouton + 'hover:bg-muted">Mes tontines</button></a>' +
-        '<a href="/compte"><button class="' + bouton + 'gradient-primary text-white font-semibold">Mon compte</button></a>';
-    } else {
-      boite.innerHTML = '<a href="/connexion"><button class="' + bouton + 'hover:bg-muted">Se connecter</button></a>' +
-        '<a href="/inscription"><button class="' + bouton + 'gradient-primary text-white font-semibold">Créer ma tontine</button></a>';
-    }
-    var mob = document.getElementById('mobile-menu');
-    if (mob) {
-      var liens = mob.querySelectorAll('a[href="/connexion"], a[href="/inscription"]');
-      for (var i = 0; i < liens.length; i++) {
-        var a = liens[i];
-        if (session && a.getAttribute('href') === '/connexion') { a.setAttribute('href', '/espace'); a.textContent = 'Mes tontines'; }
-        else if (session && a.getAttribute('href') === '/inscription') { a.setAttribute('href', '/compte'); a.textContent = 'Mon compte'; }
-        else if (!session && a.getAttribute('href') === '/espace') { a.setAttribute('href', '/connexion'); a.textContent = 'Se connecter'; }
-        else if (!session && a.getAttribute('href') === '/compte') { a.setAttribute('href', '/inscription'); a.textContent = 'Créer ma tontine'; }
+  var VERSION = '2026-12-06-9';
+  try {
+    if (localStorage.getItem('tp_version') !== VERSION) {
+      localStorage.setItem('tp_version', VERSION);
+      if (window.caches && caches.keys) {
+        caches.keys().then(function (noms) { noms.forEach(function (n) { caches.delete(n); }); });
       }
     }
+  } catch (e) {}
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('/sw.js?v=20261206', { updateViaCache: 'none', scope: '/' }).then(function (reg) {
+        reg.update();
+        var deja = false;
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          if (deja) return; deja = true;
+          window.location.reload();
+        });
+      }).catch(function () {});
+    });
   }
-  c.auth.getSession().then(function (r) { appliquer(r.data.session); });
-  c.auth.onAuthStateChange(function (_e, s) { appliquer(s); });
+
+  var installEvent = null;
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    installEvent = e;
+    var btn = document.createElement('button');
+    btn.id = 'install-app';
+    btn.textContent = 'Installer l\'application';
+    btn.className = 'gradient-primary text-white';
+    btn.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:60;padding:12px 16px;border-radius:9999px;font-size:14px;font-weight:600;box-shadow:0 10px 20px rgba(0,0,0,.15);border:none;cursor:pointer';
+    btn.addEventListener('click', function () {
+      if (!installEvent) return;
+      installEvent.prompt();
+      installEvent.userChoice.then(function () { btn.remove(); installEvent = null; });
+    });
+    document.body.appendChild(btn);
+  });
+
+  document.addEventListener('DOMContentLoaded', function () {
+    var menuBtn = document.querySelector('header button[aria-label="Menu"]');
+    var nav = document.querySelector('header nav');
+    if (menuBtn && nav) {
+      var panel = document.createElement('div');
+      panel.id = 'mobile-menu';
+      panel.style.display = 'none';
+      panel.className = 'md:hidden border-t border-border bg-background px-4 py-3';
+      var links = [['/', 'Accueil'], ['/tarifs', 'Tarifs'], ['/a-propos', 'À propos'], ['/faq', 'FAQ'], ['/contact', 'Contact']];
+      var html = '';
+      links.forEach(function (l) {
+        html += '<a class="block px-3 py-2 rounded-lg text-sm font-medium text-foreground hover:bg-muted" href="' + l[0] + '">' + l[1] + '</a>';
+      });
+      var sess = null;
+      try { sess = JSON.parse(localStorage.getItem('tontinepro-session-v2') || 'null'); } catch (e) { sess = null; }
+      var connecte = !!(sess && (sess.access_token || sess.user || sess.currentSession));
+      html += '<div id="menu-auth" style="display:flex;gap:8px;margin-top:8px;">' + (connecte
+        ? '<a style="flex:1" href="/espace"><button class="w-full inline-flex items-center justify-center rounded-md text-sm font-medium border border-input bg-transparent hover:bg-accent px-4 py-2 h-10" style="width:100%">Mes tontines</button></a>' +
+          '<a style="flex:1" href="/compte"><button class="w-full inline-flex items-center justify-center rounded-md text-sm font-medium gradient-primary text-white px-4 py-2 h-10" style="width:100%">Mon compte</button></a>'
+        : '<a style="flex:1" href="/connexion"><button class="w-full inline-flex items-center justify-center rounded-md text-sm font-medium border border-input bg-transparent hover:bg-accent px-4 py-2 h-10" style="width:100%">Se connecter</button></a>' +
+          '<a style="flex:1" href="/inscription"><button class="w-full inline-flex items-center justify-center rounded-md text-sm font-medium gradient-primary text-white px-4 py-2 h-10" style="width:100%">Créer ma tontine</button></a>') +
+        '</div>';
+      panel.innerHTML = html;
+      nav.parentNode.parentNode.parentNode.appendChild(panel);
+      menuBtn.addEventListener('click', function () {
+        panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+      });
+    }
+
+    var form = document.querySelector('form');
+    if (form && document.querySelector('#message')) {
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var n = (document.querySelector('#name') || {}).value || '';
+        var m = (document.querySelector('#email') || {}).value || '';
+        var t = (document.querySelector('#message') || {}).value || '';
+        var body = 'Nom : ' + n + '\nEmail : ' + m + '\n\n' + t;
+        window.location.href = 'mailto:contact@tontinepro.com?subject=' +
+          encodeURIComponent('Message depuis le site TontinePro') +
+          '&body=' + encodeURIComponent(body);
+      });
+    }
+
+    var triggers = document.querySelectorAll('[data-orientation="vertical"] > h3 > button');
+    triggers.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var item = btn.closest('[data-state]');
+        var content = document.getElementById(btn.getAttribute('aria-controls'));
+        var open = item.getAttribute('data-state') === 'open';
+        item.setAttribute('data-state', open ? 'closed' : 'open');
+        btn.setAttribute('data-state', open ? 'closed' : 'open');
+        btn.setAttribute('aria-expanded', open ? 'false' : 'true');
+        if (content) {
+          content.setAttribute('data-state', open ? 'closed' : 'open');
+          content.style.display = open ? 'none' : 'block';
+          content.style.paddingBottom = open ? '0' : '16px';
+        }
+      });
+    });
+  });
 })();
