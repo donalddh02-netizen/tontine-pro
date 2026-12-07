@@ -543,9 +543,9 @@
         '<div class="tp-ret-hero-grid"><div><span>En attente</span><b>' + fmt(attenteTotal) + '</b></div><div><span>Retraits effectués</span><b>' + verses + '</b></div></div></div>' +
       '<div class="tp-ret-card"><h2>Nouvelle demande de retrait</h2>' +
         '<label class="tp-ret-lab" for="r-montant">Montant (FCFA)</label>' +
-        '<input id="r-montant" class="tp-ret-input" type="number" inputmode="numeric" min="500" step="100" placeholder="Ex. 5 000">' +
+        '<input id="r-montant" class="tp-ret-input" type="number" inputmode="numeric" min="200" step="100" placeholder="Ex. 5 000">' +
         '<div class="tp-ret-chips" id="r-chips"><button type="button" class="tp-ret-chip" data-m="1000">1 000</button><button type="button" class="tp-ret-chip" data-m="2500">2 500</button><button type="button" class="tp-ret-chip" data-m="5000">5 000</button><button type="button" class="tp-ret-chip" data-m="max">Tout</button></div>' +
-        '<p class="tp-ret-hint">Disponible : <b>' + fmt(soldeReel) + '</b> · minimum 500 FCFA</p>' +
+        '<p class="tp-ret-hint">Disponible : <b>' + fmt(soldeReel) + '</b> · minimum 200 FCFA</p>' +
         '<label class="tp-ret-lab">Opérateur</label>' +
         '<div class="tp-ret-ops" id="r-ops">' + ops.map(function (o, i) { return '<button type="button" class="tp-ret-op' + (i === 0 ? ' is-on' : '') + '" data-op="' + o + '"><span class="tp-ret-op-dot"></span><span>' + o + '</span></button>'; }).join('') + '</div>' +
         '<input type="hidden" id="r-op" value="' + ops[0] + '">' +
@@ -555,10 +555,27 @@
         '<input id="r-note" class="tp-ret-input" placeholder="Ex. frais de scolarité">' +
         '<div class="tp-ret-sum"><div><span>Frais (5 %)</span><b id="r-frais-v">—</b></div><div class="tp-ret-sum-net"><span>Vous recevez</span><b id="r-net-v">—</b></div></div>' +
         '<button id="r-envoyer" type="button" class="tp-ret-btn">Enregistrer ma demande</button>' +
-        '<p class="tp-ret-legal">La demande est approuvée automatiquement par SasPay, puis versée sur le numéro indiqué. Limite quotidienne : ' + fmt(S.cfg.limite_retrait) + '.</p></div>' +
+        '<p class="tp-ret-legal">Minimum 200 FCFA. La demande est approuvée automatiquement par SasPay, puis versée sur le numéro indiqué. Limite quotidienne : ' + fmt(S.cfg.limite_retrait) + '.</p></div>' +
+      '<div id="r-conf" class="tp-conf"><div class="tp-conf-box">' +
+        '<h3>Confirmer le retrait</h3>' +
+        '<p class="tp-conf-intro">Vérifiez le numéro et le montant : une fois confirmé, le versement est définitif.</p>' +
+        '<div class="tp-conf-ligne"><span>Montant demandé</span><b id="r-conf-montant">—</b></div>' +
+        '<div class="tp-conf-ligne"><span>Opérateur</span><b id="r-conf-op">—</b></div>' +
+        '<div class="tp-conf-ligne"><span>Numéro de réception</span><b id="r-conf-num">—</b></div>' +
+        '<div class="tp-conf-ligne"><span>Frais</span><b id="r-conf-frais">—</b></div>' +
+        '<div class="tp-conf-ligne tp-conf-net"><span>Vous recevez</span><b id="r-conf-net">—</b></div>' +
+        '<p class="tp-conf-note">Si une information est fausse, touchez « Modifier » pour la corriger avant d’accepter.</p>' +
+        '<div class="tp-conf-actions"><button type="button" id="r-conf-modifier" class="tp-conf-modifier">Modifier</button><button type="button" id="r-conf-valider" class="tp-conf-valider">Confirmer et envoyer</button></div>' +
+      '</div></div>' +
       '<div class="tp-ret-card"><h2>Historique</h2>' + (S.r.length ?
         '<ul class="tp-ret-hist">' + S.r.map(function (x) { return '<li><div class="tp-ret-hist-l"><b>' + fmt(x.montant) + '</b><span>' + esc(x.operateur || '—') + ' · ' + dfr(x.created_at) + '</span></div>' + pastille(x.statut) + '</li>'; }).join('') + '</ul>'
         : '<p class="tp-ret-empty">Aucun retrait pour le moment.</p>') + '</div></div>';
+  }
+
+  function fraisRetrait(m) {
+    var brut = Math.round(Number(m) || 0);
+    var cinq = Math.round(brut * 0.05);
+    return Math.min(cinq, Math.max(0, brut - 200));
   }
 
   function lierRetraits() {
@@ -568,11 +585,13 @@
     var solde = Math.max(0, S.c.filter(function (c) { return c.statut === 'paye'; }).reduce(function (s, c) { return s + (Number(c.montant) || 0); }, 0) - S.r.reduce(function (s, x) { return s + ((x.statut === 'verse' || x.statut === 'approuve' || x.statut === 'en_attente') ? (Number(x.montant) || 0) : 0); }, 0));
     var puces = function () { return document.querySelectorAll('#r-chips .tp-ret-chip'); };
     var tuiles = function () { return document.querySelectorAll('#r-ops .tp-ret-op'); };
+    var conf = $('r-conf');
+
     var maj = function () {
       var m = parseInt((champ.value || '').replace(/\s/g, ''), 10) || 0;
       var fv = $('r-frais-v'), nv = $('r-net-v');
       if (fv && nv) {
-        if (m > 0) { var f = Math.round(m * 0.05); fv.textContent = fmt(f); nv.textContent = fmt(m - f); }
+        if (m > 0) { var f = fraisRetrait(m); fv.textContent = fmt(f); nv.textContent = fmt(m - f); }
         else { fv.textContent = '—'; nv.textContent = '—'; }
       }
       Array.prototype.forEach.call(puces(), function (b) { b.classList.toggle('is-on', parseInt(b.getAttribute('data-m'), 10) === m); });
@@ -593,61 +612,90 @@
       });
     });
     maj();
+
+    var fermer = function () { if (conf) conf.classList.remove('ouvert'); };
     var occupe = false;
+    var fin = function (ok, texte) {
+      occupe = false;
+      if (btn.parentNode) { btn.disabled = false; btn.textContent = 'Enregistrer ma demande'; }
+      message(texte, !!ok);
+    };
+
+    var envoyer = function (m, tel, f) {
+      occupe = true;
+      btn.disabled = true;
+      btn.textContent = 'Approbation SasPay…';
+      champ.value = '';
+      var finEnvoi = function (d) {
+        if (d && d.ok) {
+          message(d.statut === 'verse' ? 'Retrait versé : ' + fmt(d.net) + ' envoyés sur votre numéro.' : 'Retrait approuvé par SasPay : ' + fmt(d.net) + ' en cours de versement.', true);
+        } else {
+          message('Demande enregistrée. ' + ((d && d.message) || 'SasPay doit encore approuver ce retrait.'), false);
+        }
+        occupe = false;
+        if (btn.parentNode) { btn.disabled = false; btn.textContent = 'Enregistrer ma demande'; }
+        recharger();
+      };
+      var req = null;
+      try {
+        req = sb.from('retraits').insert({ user_id: S.user.id, montant: m, operateur: $('r-op').value, numero: tel, note: (note.value || '').trim(), statut: 'en_attente' }).select('id');
+      } catch (e) { fin(false, 'Erreur inattendue : ' + e.message); return; }
+      try {
+        req.then(function (r) {
+          if (r && r.error) { fin(false, 'Demande refusée : ' + r.error.message); return; }
+          try {
+            sb.from('journal').insert({ user_id: S.user.id, type: 'retrait', message: 'Demande de retrait de ' + fmt(m) + ' (frais 5 % : ' + fmt(f) + ', net ' + fmt(m - f) + ')', montant: m - f });
+          } catch (e2) {}
+          var id = (r && r.data && r.data[0] && r.data[0].id) || null;
+          if (!id) { finEnvoi({ ok: false, message: 'Demande enregistrée, en attente de SasPay.' }); return; }
+          sb.auth.getSession().then(function (s) {
+            var tok = s.data && s.data.session ? s.data.session.access_token : null;
+            if (!tok) { finEnvoi({ ok: false, message: 'Session expirée, la demande reste en attente.' }); return; }
+            fetch('/api/saspay/payout', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ retrait_id: id }) })
+              .then(function (x) { return x.json(); })
+              .then(finEnvoi)
+              .catch(function () { finEnvoi({ ok: false, message: 'SasPay injoignable, la demande reste en attente.' }); });
+          });
+        }, function () { fin(false, 'Connexion impossible. Vérifiez votre réseau et réessayez.'); });
+      } catch (e3) { fin(false, 'Erreur inattendue : ' + e3.message); }
+    };
+
     btn.addEventListener('click', function () {
       if (occupe) return;
       var m = parseInt((champ.value || '').replace(/\s/g, ''), 10) || 0;
       var tel = (num.value || '').replace(/[^0-9]/g, '');
       if (!S.user || !S.user.id) { message('Session expirée : reconnectez-vous pour continuer.', false); return; }
-      if (m < 500) { message('Le minimum est de 500 FCFA.', false); champ.focus(); return; }
+      if (m < 200) { message('Le minimum est de 200 FCFA.', false); champ.focus(); return; }
       if (m > solde) { message('Solde insuffisant : ' + fmt(solde) + ' disponibles.', false); return; }
       if (tel.length < 8) { message('Saisissez un numéro de réception valide.', false); num.focus(); return; }
-      occupe = true;
-      btn.disabled = true;
-      btn.textContent = 'Enregistrement…';
-      var fin = function (ok, texte) {
-        occupe = false;
-        if (btn.parentNode) { btn.disabled = false; btn.textContent = 'Enregistrer ma demande'; }
-        message(texte, !!ok);
-      };
-      var envoyer = null;
-      try {
-        envoyer = sb.from('retraits').insert({ user_id: S.user.id, montant: m, operateur: $('r-op').value, numero: tel, note: (note.value || '').trim(), statut: 'en_attente' }).select('id');
-      } catch (e) { fin(false, 'Erreur inattendue : ' + e.message); return; }
-      try {
-        envoyer.then(function (r) {
-          if (r && r.error) { fin(false, 'Demande refusée : ' + r.error.message); return; }
-          var f = Math.round(m * 0.05);
-          try {
-            sb.from('journal').insert({ user_id: S.user.id, type: 'retrait', message: 'Demande de retrait de ' + fmt(m) + ' (frais 5 % : ' + fmt(f) + ', net ' + fmt(m - f) + ')', montant: m - f });
-          } catch (e2) {}
-          var nouveauId = (r && r.data && r.data[0] && r.data[0].id) || null;
-          occupe = true;
-          btn.textContent = 'Approbation SasPay…';
-          champ.value = '';
-          var finP = function () { occupe = false; if (btn.parentNode) { btn.disabled = false; btn.textContent = 'Enregistrer ma demande'; } };
-          var approuve = function (d) {
-            if (d && d.ok) {
-              message(d.statut === 'verse' ? 'Retrait versé : ' + fmt(d.net) + ' envoyés sur votre numéro.' : 'Retrait approuvé par SasPay : ' + fmt(d.net) + ' en cours de versement.', true);
-            } else {
-              message('Demande enregistrée. ' + ((d && d.message) || 'SasPay doit encore approuver ce retrait.'), false);
-            }
-            finP();
-            recharger();
-          };
-          if (!nouveauId) { approuve({ ok: false, message: 'Demande enregistrée, en attente de SasPay.' }); return; }
-          sb.auth.getSession().then(function (s) {
-            var tok = s.data && s.data.session ? s.data.session.access_token : null;
-            if (!tok) { approuve({ ok: false, message: 'Session expirée, la demande reste en attente.' }); return; }
-            fetch('/api/saspay/payout', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ retrait_id: nouveauId }) })
-              .then(function (x) { return x.json(); })
-              .then(approuve)
-              .catch(function () { approuve({ ok: false, message: 'SasPay injoignable, la demande reste en attente.' }); });
-          });
-        }, function () { fin(false, 'Connexion impossible. Vérifiez votre réseau et réessayez.'); });
-      } catch (e3) { fin(false, 'Erreur inattendue : ' + e3.message); }
+      var f = fraisRetrait(m);
+      if (conf) {
+        $('r-conf-montant').textContent = fmt(m);
+        $('r-conf-op').textContent = $('r-op').value;
+        $('r-conf-num').textContent = tel;
+        $('r-conf-frais').textContent = fmt(f);
+        $('r-conf-net').textContent = fmt(m - f);
+        conf.classList.add('ouvert');
+        conf.setAttribute('data-m', String(m));
+        conf.setAttribute('data-tel', tel);
+        conf.setAttribute('data-f', String(f));
+        return;
+      }
+      envoyer(m, tel, f);
+    });
+
+    var bModif = $('r-conf-modifier'), bValide = $('r-conf-valider');
+    if (bModif) bModif.addEventListener('click', fermer);
+    if (conf) conf.addEventListener('click', function (e) { if (e.target === conf) fermer(); });
+    if (bValide) bValide.addEventListener('click', function () {
+      var m = parseInt(conf.getAttribute('data-m'), 10) || 0;
+      var tel = conf.getAttribute('data-tel') || '';
+      var f = parseInt(conf.getAttribute('data-f'), 10) || 0;
+      fermer();
+      envoyer(m, tel, f);
     });
   }
+
   function vueVerification() {
     var attente = S.c.filter(function (c) { return c.statut !== 'paye'; });
     var payes = S.c.filter(function (c) { return c.statut === 'paye'; });
