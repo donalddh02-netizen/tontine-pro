@@ -272,3 +272,20 @@ body.tp-app .tp-topbar>*{pointer-events:auto}
 html[data-theme="dark"] .tp-ret-pill-gold{color:#F3CB74}
 html[data-theme="dark"] .tp-ret-sum{background:rgba(14,159,110,.14)}
 .tp-ret-empty{margin:0;font-size:.85rem;color:hsl(var(--muted-foreground))}
+
+/* ---- Fenêtre de confirmation du retrait ---- */
+.tp-conf{position:fixed;inset:0;z-index:300;display:none;align-items:flex-end;justify-content:center;background:rgba(8,22,30,.55);padding:16px}
+@media(min-width:640px){.tp-conf{align-items:center}}
+.tp-conf.ouvert{display:flex}
+.tp-conf-box{width:100%;max-width:420px;background:hsl(var(--card));color:hsl(var(--card-foreground));border-radius:20px;padding:20px;box-shadow:0 24px 60px rgba(0,0,0,.35)}
+.tp-conf-box h3{margin:0;font-size:1.05rem;font-weight:800}
+.tp-conf-intro{margin:6px 0 14px;font-size:.8rem;color:hsl(var(--muted-foreground))}
+.tp-conf-ligne{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid hsl(var(--border));font-size:.86rem}
+.tp-conf-ligne span{color:hsl(var(--muted-foreground))}
+.tp-conf-ligne b{text-align:right}
+.tp-conf-net{border-bottom:0;margin-top:2px;padding:12px;border-radius:12px;background:rgba(14,159,110,.1)}
+.tp-conf-net b{color:#0E9F6E;font-size:1rem}
+.tp-conf-note{margin:12px 0 0;font-size:.72rem;color:hsl(var(--muted-foreground))}
+.tp-conf-actions{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin-top:16px}
+.tp-conf-modifier{height:48px;border-radius:14px;border:1px solid hsl(var(--border));background:transparent;color:inherit;font-weight:600;font-size:.88rem}
+.tp-conf-valider{height:48px;border-radius:14px;border:0;background:linear-gradient(135deg,#0E9F6E,#12B981);color:#fff;font-weight:700;font-size:.88rem}
