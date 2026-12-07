@@ -81,7 +81,7 @@
       var zone = $('menu-' + groupe);
       if (!zone) return;
       zone.innerHTML = MENU.filter(function (x) { return x[2] === groupe && ecranAutorise(x[0]); }).map(function (x) {
-        var actif = courant.indexOf(x[0]) === 0;
+        var actif = (courant === x[0]) || (courant.indexOf(x[0] + '/') === 0);
         return '<a href="#' + x[0] + '" class="block px-2 py-2 rounded-lg ' + (actif ? 'bg-primary/10 text-primary font-medium' : 'text-muted-foreground hover:bg-muted') + '">' + x[1] + (GROUPES_EN_PAUSE && x[0] === '/groupes' ? ' <span style="font-size:10px;padding:1px 6px;border-radius:999px;background:rgba(245,158,11,.16);color:#B45309;margin-left:6px;white-space:nowrap">Bientôt</span>' : '') + '</a>';
       }).join('');
       var sel = $('menu-mobile');
@@ -528,8 +528,10 @@
     var total = payes.reduce(function (s, c) { return s + c.montant; }, 0);
     var comm = Math.round(total * (Number(S.cfg.commission_retrait) || 1.5) / 100);
     var enAttente = S.r.filter(function (x) { return x.statut === 'en_attente'; });
+    var dejaSorti = S.r.reduce(function (s, x) { return s + ((x.statut === 'verse' || x.statut === 'en_attente') ? (Number(x.montant) || 0) : 0); }, 0);
+    var soldeReel = Math.max(0, total - dejaSorti);
     return '<h1 class="text-2xl font-bold mb-4">Mon solde & retraits</h1>' +
-      '<div class="grid grid-cols-2 lg:grid-cols-3 gap-3">' + carte('Solde retirable', fmt(comm)) + carte('En attente', fmt(enAttente.reduce(function (s, x) { return s + x.montant; }, 0))) + carte('Retraits effectués', S.r.filter(function (x) { return x.statut === 'verse'; }).length) + '</div>' +
+      '<div class="grid grid-cols-2 lg:grid-cols-3 gap-3">' + carte('Solde retirable', fmt(soldeReel)) + carte('En attente', fmt(enAttente.reduce(function (s, x) { return s + x.montant; }, 0))) + carte('Retraits effectués', S.r.filter(function (x) { return x.statut === 'verse'; }).length) + '</div>' +
       '<div class="mt-6 p-5 rounded-2xl border border-border bg-card"><h2 class="font-semibold mb-3">Nouvelle demande de retrait</h2>' +
       '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><input id="r-montant" type="number" min="500" placeholder="Montant (FCFA)" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"><select id="r-op" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"><option>MTN MoMo</option><option>Moov Money</option><option>Wave</option></select><input id="r-num" placeholder="Numéro de réception" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"><input id="r-note" placeholder="Motif (facultatif)" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"></div>' +
       '<p id="r-frais" class="text-sm mt-3 text-muted-foreground">Saisissez un montant pour voir les frais.</p>' +
@@ -556,6 +558,8 @@
     b.addEventListener('click', function () {
       var m = parseInt($('r-montant').value, 10) || 0;
       if (m < 500) { message('Le minimum est de 500 FCFA.', false); return; }
+      var dispo = Math.max(0, S.c.filter(function (c) { return c.statut === 'paye'; }).reduce(function (s, c) { return s + (Number(c.montant) || 0); }, 0) - S.r.reduce(function (s, x) { return s + ((x.statut === 'verse' || x.statut === 'en_attente') ? (Number(x.montant) || 0) : 0); }, 0));
+      if (m > dispo) { message('Solde insuffisant : ' + fmt(dispo) + ' disponibles.', false); return; }
       sb.from('retraits').insert({ user_id: S.user.id, montant: m, operateur: $('r-op').value, numero: $('r-num').value.trim(), note: $('r-note').value.trim(), statut: 'en_attente' }).then(function (r) {
         if (r.error) { message(r.error.message, false); return; }
         var frais = Math.round(m * 0.05);
@@ -684,7 +688,7 @@
 
   function vueCalendrier() {
     var lignes = [];
-    mesTontines('groupe').forEach(function (t) { lignes.push({ nom: t.nom, date: t.date_debut, freq: t.frequence, montant: t.montant }); });
+    mesTontines().forEach(function (t) { lignes.push({ nom: t.nom, date: t.date_debut, freq: t.frequence, montant: t.montant }); });
     return '<h1 class="text-2xl font-bold mb-4">Calendrier des tours</h1><div class="p-5 rounded-2xl border border-border bg-card">' +
       (lignes.length ? '<ul class="space-y-2 text-sm">' + lignes.map(function (l) { return '<li class="flex justify-between border-b border-border pb-2"><span>' + esc(l.nom) + ' · ' + esc(l.freq) + '</span><span class="text-muted-foreground">' + dfr(l.date) + ' · ' + fmt(l.montant) + '</span></li>'; }).join('') + '</ul>' : '<p class="text-sm text-muted-foreground">Aucun tour planifié.</p>') + '</div>';
   }
