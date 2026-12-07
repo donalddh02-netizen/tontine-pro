@@ -64,13 +64,6 @@
     });
     barre.appendChild(bouton);
 
-    var fr = document.createElement('button');
-    fr.type = 'button'; fr.className = 'tp-lang actif'; fr.textContent = 'Fr';
-    fr.addEventListener('click', function () { fr.classList.add('actif'); en.classList.remove('actif'); });
-    var en = document.createElement('button');
-    en.type = 'button'; en.className = 'tp-lang'; en.textContent = 'En';
-    en.addEventListener('click', function () { en.classList.add('actif'); fr.classList.remove('actif'); toast('Version anglaise en préparation.'); });
-    barre.appendChild(fr); barre.appendChild(en);
 
     var av = document.createElement('a');
     var ini = initiales();
