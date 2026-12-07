@@ -7,13 +7,23 @@ OneSignalDeferred.push(async function (OneSignal) {
       allowLocalhostAsSecureOrigin: true,
       notifyButton: { enable: false }
     });
-    // Propose l'abonnement une seule fois par appareil.
-    var deja = false;
-    try { deja = localStorage.getItem('tp_push_demande') === '1'; } catch (e) {}
-    if (!deja) {
-      try { localStorage.setItem('tp_push_demande', '1'); } catch (e) {}
-      setTimeout(function () { try { OneSignal.Slidedown.promptPush(); } catch (e) {} }, 2500);
-    }
     window.TP_ONESIGNAL = OneSignal;
+
+    function autorise() {
+      try { return OneSignal.Notifications.permission === true; } catch (e) { return false; }
+    }
+
+    // Relance la demande toutes les heures tant que l'autorisation n'est pas accordée.
+    function proposer() {
+      if (autorise()) return;
+      var dernier = 0;
+      try { dernier = parseInt(localStorage.getItem('tp_push_relance') || '0', 10) || 0; } catch (e) {}
+      if (Date.now() - dernier < 3600000) return;
+      try { localStorage.setItem('tp_push_relance', String(Date.now())); } catch (e) {}
+      try { OneSignal.Slidedown.promptPush(); } catch (e) {}
+    }
+
+    setTimeout(proposer, 2500);
+    setInterval(proposer, 3600000);
   } catch (e) {}
 });
