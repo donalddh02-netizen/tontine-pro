@@ -1,0 +1,124 @@
+// TontinePro — décaissement automatique du retrait via SasPay
+// L'admin n'a plus à valider : la demande part chez SasPay dès son enregistrement.
+const API = 'https://api.saspay.me/api/v1';
+const METHODES = { 'MTN MoMo': 'mtn_bj', 'Moov Money': 'moov_bj', 'Celtiis Cash': 'celtiis_bj' };
+
+function json(res, code, data) {
+  res.status(code).setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.end(JSON.stringify(data));
+}
+function sbHeaders(key) {
+  return { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' };
+}
+
+module.exports = async function handler(req, res) {
+  if (req.method !== 'POST') return json(res, 405, { error: 'method_not_allowed' });
+
+  const secret = process.env.SASPAY_SECRET_KEY;
+  const sbUrl = process.env.SUPABASE_URL;
+  const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const sbAnon = process.env.SUPABASE_ANON_KEY;
+  if (!secret || !sbUrl || !sbKey || !sbAnon) {
+    return json(res, 500, { error: 'configuration_incomplete', message: 'Variables SasPay ou Supabase manquantes.' });
+  }
+
+  const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (!token) return json(res, 401, { error: 'non_connecte' });
+
+  let body = req.body;
+  if (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { body = {}; } }
+  body = body || {};
+  const retraitId = String(body.retrait_id || '');
+  if (!retraitId) return json(res, 400, { error: 'retrait_manquant' });
+
+  // 1. Utilisateur connecté
+  const uRes = await fetch(sbUrl + '/auth/v1/user', { headers: { apikey: sbAnon, Authorization: 'Bearer ' + token } });
+  if (!uRes.ok) return json(res, 401, { error: 'session_invalide' });
+  const user = await uRes.json();
+
+  // 2. Demande de retrait
+  const rRes = await fetch(sbUrl + '/rest/v1/retraits?id=eq.' + encodeURIComponent(retraitId) + '&select=*', { headers: sbHeaders(sbKey) });
+  const rows = await rRes.json();
+  const ret = Array.isArray(rows) ? rows[0] : null;
+  if (!ret) return json(res, 404, { error: 'retrait_introuvable' });
+  if (ret.user_id && user.id && ret.user_id !== user.id) return json(res, 403, { error: 'non_autorise' });
+  if (ret.statut !== 'en_attente') return json(res, 409, { error: 'deja_traite', statut: ret.statut });
+
+  const montant = Math.round(Number(ret.montant) || 0);
+  if (montant < 200) return json(res, 400, { error: 'montant_invalide', message: 'Le minimum SasPay est de 200 FCFA.' });
+
+  // 3. Solde réellement disponible
+  const cotRes = await fetch(sbUrl + '/rest/v1/cotisations?user_id=eq.' + encodeURIComponent(user.id) + '&statut=eq.paye&select=montant', { headers: sbHeaders(sbKey) });
+  const cots = await cotRes.json();
+  const total = (Array.isArray(cots) ? cots : []).reduce((s, c) => s + (Number(c.montant) || 0), 0);
+  const retRes = await fetch(sbUrl + '/rest/v1/retraits?user_id=eq.' + encodeURIComponent(user.id) + '&select=montant,statut', { headers: sbHeaders(sbKey) });
+  const rets = await retRes.json();
+  const sorti = (Array.isArray(rets) ? rets : []).reduce((s, x) => s + ((x.statut === 'verse' || x.statut === 'approuve' || x.statut === 'en_attente') ? (Number(x.montant) || 0) : 0), 0);
+  const dispo = Math.max(0, total - sorti);
+  if (montant > dispo) return json(res, 400, { error: 'solde_insuffisant', message: 'Solde insuffisant : ' + dispo + ' FCFA disponibles.', disponible: dispo });
+
+  const methode = METHODES[String(ret.operateur || '').trim()];
+  if (!methode) return json(res, 400, { error: 'operateur_inconnu', message: 'Opérateur non pris en charge par SasPay.' });
+
+  const msisdn = String(ret.numero || '').replace(/[^0-9]/g, '');
+  if (msisdn.length < 8) return json(res, 400, { error: 'numero_invalide', message: 'Numéro de réception invalide.' });
+
+  const frais = Math.round(montant * 0.05);
+  const net = montant - frais;
+
+  const payload = {
+    amount: net.toFixed(2),
+    currency: 'XOF',
+    country: 'BJ',
+    customer: { phone: '+229' + msisdn.slice(-10), first_name: (user.user_metadata && user.user_metadata.nom) || '' },
+    method: methode,
+    recipient: { msisdn: msisdn },
+    description: 'Retrait TontinePro ' + retraitId.slice(0, 8),
+    metadata: { retrait_id: retraitId, user_id: user.id, montant_demande: montant, frais: frais },
+    fee_charge_mode: 'DEDUCTED'
+  };
+
+  // 4. Envoi chez SasPay (clé d'idempotence = identifiant du retrait)
+  const pRes = await fetch(API + '/payouts/initialize/', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json', Accept: 'application/json', 'Idempotency-Key': retraitId },
+    body: JSON.stringify(payload)
+  });
+  const pTxt = await pRes.text();
+  let p = null;
+  try { p = JSON.parse(pTxt); } catch (e) { p = null; }
+  const d = (p && p.data) ? p.data : p;
+
+  if (!pRes.ok) {
+    const code = (p && (p.code || p.error && p.error.code)) || 'saspay_refus';
+    let message = (p && (p.message || p.detail)) || '';
+    if (!message && p && p.error && typeof p.error === 'object') {
+      message = Object.keys(p.error).map(k => k + ' : ' + [].concat(p.error[k]).join(' ')).join(' · ');
+    }
+    if (!message) message = 'SasPay a refusé le retrait (' + code + ').';
+    if (code === 'ip_not_whitelisted') message = "SasPay exige l'IP du serveur en liste blanche pour les retraits.";
+    if (code === 'payout_not_enabled') message = "Les retraits SasPay ne sont pas encore activés sur le compte marchand.";
+    return json(res, 502, { error: 'saspay_refus', code, message, statut_http: pRes.status });
+  }
+
+  const payoutId = (d && (d.id || d.payout_id || d.reference)) || null;
+  const statutSaspay = String((d && (d.status || d.transaction && d.transaction.status)) || 'PENDING').toUpperCase();
+  const verse = statutSaspay === 'SUCCESS';
+
+  const nouvelleNote = ((ret.note || '') + ' | saspay:' + (payoutId || 'sans_id')).slice(0, 480);
+  await fetch(sbUrl + '/rest/v1/retraits?id=eq.' + encodeURIComponent(retraitId), {
+    method: 'PATCH',
+    headers: { ...sbHeaders(sbKey), Prefer: 'return=minimal' },
+    body: JSON.stringify({ statut: verse ? 'verse' : 'approuve', note: nouvelleNote })
+  });
+
+  try {
+    await fetch(sbUrl + '/rest/v1/journal', {
+      method: 'POST',
+      headers: { ...sbHeaders(sbKey), Prefer: 'return=minimal' },
+      body: JSON.stringify({ user_id: user.id, type: 'retrait', message: (verse ? 'Retrait versé' : 'Retrait approuvé par SasPay') + ' : ' + montant + ' FCFA (frais 5 % : ' + frais + ', net ' + net + ')', montant: net })
+    });
+  } catch (e) {}
+
+  return json(res, 200, { ok: true, statut: verse ? 'verse' : 'approuve', payout_id: payoutId, statut_saspay: statutSaspay, montant: montant, net: net, frais: frais });
+};
