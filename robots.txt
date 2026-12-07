@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /espace
+Disallow: /app
+Disallow: /api/
+
+Sitemap: https://tontine-pro-pi.vercel.app/sitemap.xml
