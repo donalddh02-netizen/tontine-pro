@@ -708,10 +708,13 @@
   }
 
   function vueNotifications() {
-    var options = mesTontines('groupe').map(function (t) { return '<option value="' + t.id + '">' + esc(t.nom) + '</option>'; }).join('');
+    var toutes = mesTontines();
+    var options = toutes.map(function (t) {
+      return '<option value="' + t.id + '">' + esc(t.nom) + ((t.type === 'individuelle' || t.type === 'individuel') ? ' — individuelle' : '') + '</option>';
+    }).join('');
     return '<h1 class="text-2xl font-bold mb-1">Notifications</h1><p class="text-sm text-muted-foreground mb-4">Envoyez un message aux membres par e-mail ou par WhatsApp.</p>' +
       '<div class="p-5 rounded-2xl border border-border bg-card space-y-3 max-w-2xl">' +
-      '<div class="space-y-2"><label class="text-sm font-medium">Groupe</label><select id="n-tontine" class="w-full rounded-md border border-input bg-transparent px-3 h-11 text-sm">' + (options || '<option value="">Aucun groupe</option>') + '</select></div>' +
+      '<div class="space-y-2"><label class="text-sm font-medium">Tontine</label><select id="n-tontine" class="w-full rounded-md border border-input bg-transparent px-3 h-11 text-sm">' + (options || '<option value="">Aucune tontine</option>') + '</select></div>' +
       '<div class="space-y-2"><label class="text-sm font-medium">Destinataires</label><select id="n-cible" class="w-full rounded-md border border-input bg-transparent px-3 h-11 text-sm"><option value="tous">Tous les membres</option><option value="retard">Membres en retard</option></select></div>' +
       '<div class="space-y-2"><label class="text-sm font-medium">Message</label><textarea id="n-texte" rows="4" class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm">Bonjour, votre cotisation est attendue. Merci de régler avant la prochaine échéance. — TontinePro</textarea></div>' +
       '<div class="flex flex-wrap gap-3"><button id="n-wa" class="rounded-md h-11 px-5 gradient-primary text-white font-semibold text-sm">Envoyer par WhatsApp</button><button id="n-mail" class="rounded-md h-11 px-5 border border-input font-semibold text-sm">Envoyer par e-mail</button></div>' +
@@ -733,21 +736,37 @@
   }
 
   function lierNotifications() {
+    var info = function (texte) { var i = $('n-info'); if (i) i.textContent = texte; };
     var envoyer = function (canal) {
-      var texte = $('n-texte').value.trim();
-      var liste = destinataires();
       var box = $('n-liste');
-      if (!liste.length) { message('Aucun destinataire.', false); return; }
-      box.innerHTML = '<div class="p-5 rounded-2xl border border-border bg-card"><p class="text-sm mb-3">' + liste.length + ' destinataire(s) — ouvrez chaque envoi :</p><div class="space-y-2">' +
-        liste.map(function (m, i) {
+      var texte = ($('n-texte') || {}).value ? $('n-texte').value.trim() : '';
+      var tid = ($('n-tontine') || {}).value;
+      if (!tid) { info('Créez d\'abord une tontine pour envoyer un message.'); return; }
+      if (!texte) { info('Écrivez le message avant d\'envoyer.'); return; }
+      var tous = destinataires();
+      var liste = tous.filter(function (m) {
+        return canal === 'wa' ? !!(m.telephone || '').replace(/[^0-9]/g, '') : !!m.email;
+      });
+      if (!tous.length) { box.innerHTML = ''; info('Cette tontine n\'a aucun membre.'); return; }
+      if (!liste.length) {
+        box.innerHTML = '';
+        info(canal === 'wa' ? 'Aucun membre de cette tontine n\'a de numéro de téléphone.' : 'Aucun membre de cette tontine n\'a d\'adresse e-mail.');
+        return;
+      }
+      box.innerHTML = '<div class="p-5 rounded-2xl border border-border bg-card"><p class="text-sm mb-3">' + liste.length + ' destinataire(s) — appuyez sur « Envoyer » :</p><div class="space-y-2">' +
+        liste.map(function (m) {
           var lien = '';
-          if (canal === 'wa') { var num = (m.telephone || '').replace(/[^0-9]/g, ''); lien = 'https://wa.me/' + num + '?text=' + encodeURIComponent(texte.replace(/\{nom\}/g, m.nom)); }
-          else { lien = 'mailto:' + (m.email || '') + '?subject=' + encodeURIComponent('TontinePro — information') + '&body=' + encodeURIComponent(texte.replace(/\{nom\}/g, m.nom)); }
-          return '<div class="flex items-center justify-between gap-3 border-b border-border pb-2"><span class="text-sm">' + esc(m.nom) + (m.email || m.telephone ? '' : ' <span class="text-xs text-muted-foreground">(sans coordonnée)</span>') + '</span><a href="' + lien + '" target="_blank" rel="noopener" class="text-xs font-semibold px-3 py-2 rounded-md border border-input">Envoyer</a></div>';
+          if (canal === 'wa') {
+            var num = (m.telephone || '').replace(/[^0-9]/g, '');
+            lien = 'https://wa.me/' + num + '?text=' + encodeURIComponent(texte.replace(/\{nom\}/g, m.nom));
+          } else {
+            lien = 'mailto:' + (m.email || '') + '?subject=' + encodeURIComponent('TontinePro — information') + '&body=' + encodeURIComponent(texte.replace(/\{nom\}/g, m.nom));
+          }
+          return '<div class="flex items-center justify-between gap-3 border-b border-border pb-2"><span class="text-sm">' + esc(m.nom) + '</span><a href="' + lien + '" target="_blank" rel="noopener" class="text-xs font-semibold px-3 py-2 rounded-md border border-input">Envoyer</a></div>';
         }).join('') + '</div></div>';
-      var tid = $('n-tontine').value;
+      var info2 = $('n-info');
+      if (info2) info2.textContent = canal === 'wa' ? 'Chaque bouton ouvre WhatsApp avec le message prérempli.' : 'Chaque bouton ouvre votre messagerie avec l\'e-mail prérempli.';
       sb.from('journal').insert({ user_id: S.user.id, tontine_id: tid, type: 'notification', message: 'Notification ' + (canal === 'wa' ? 'WhatsApp' : 'e-mail') + ' préparée pour ' + liste.length + ' membre(s)', montant: 0 });
-      var info = $('n-info'); if (info) info.textContent = canal === 'wa' ? 'Chaque bouton ouvre WhatsApp avec le message prérempli.' : 'Chaque bouton ouvre votre application de messagerie avec l\'e-mail prérempli.';
     };
     var a = $('n-wa'); if (a) a.addEventListener('click', function () { envoyer('wa'); });
     var b = $('n-mail'); if (b) b.addEventListener('click', function () { envoyer('mail'); });
