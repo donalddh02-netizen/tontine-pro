@@ -1,6 +1,12 @@
 {
   "cleanUrls": true,
   "trailingSlash": false,
+  "rewrites": [
+    {
+      "source": "/google1b36b3f1ee851295",
+      "destination": "/google1b36b3f1ee851295.html"
+    }
+  ],
   "headers": [
     {
       "source": "/(.*).html",
