@@ -46,6 +46,7 @@ module.exports = async function handler(req, res) {
   if (cot.statut === 'paye') return json(res, 409, { error: 'deja_payee' });
   if (cot.user_id && user.id && cot.user_id !== user.id) return json(res, 403, { error: 'non_autorise' });
 
+  const fraisCalcul = mf.calculer(cot.montant);
   const montant = Number(cot.montant) || 0;
   if (montant < 100) return json(res, 400, { error: 'montant_invalide' });
 
@@ -53,14 +54,15 @@ module.exports = async function handler(req, res) {
 
   // 3. Créer la session de checkout SasPay
   const payload = {
-    amount: montant.toFixed(2),
+    amount: fraisCalcul.total.toFixed(2),
     currency: 'XOF',
     country: 'BJ',
-    description: 'Cotisation TontinePro',
+    fee_charge_mode: 'DEDUCTED',
+    description: 'Cotisation TontinePro (' + fraisCalcul.base + ' F + ' + fraisCalcul.frais + ' F de frais de service)',
     customer_email: (user.email || 'membre@tontinepro.app'),
     customer_name: (user.user_metadata && user.user_metadata.nom) || (user.email || 'Membre TontinePro'),
     return_url: origin + '/espace?paiement=' + encodeURIComponent(cotisationId),
-    metadata: { cotisation_id: cotisationId, tontine_id: cot.tontine_id || null, user_id: user.id || null }
+    metadata: { cotisation_id: cotisationId, tontine_id: cot.tontine_id || null, user_id: user.id || null, montant_base: fraisCalcul.base, frais: fraisCalcul.frais, montant_total: fraisCalcul.total, part_saspay: fraisCalcul.partSaspay }
   };
 
   const sRes = await fetch(API + '/checkout-sessions/', {
