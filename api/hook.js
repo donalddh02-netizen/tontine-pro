@@ -85,7 +85,16 @@ module.exports = async function handler(req, res) {
     if (!cotisation) { repondre(res, 200, { ok: true, recu: evenement, cotisation: null }); return; }
 
     // Contrôle serveur à serveur : la session doit être réellement payée chez SasPay.
-    const verifie = await paiementConfirme(session, secretSaspay);
+    // Si la notification ne porte pas l'identifiant de session, on reprend celui enregistré.
+    let sessionControle = session;
+    if (!sessionControle) {
+      const cRes = await fetch(url + '/rest/v1/cotisations?id=eq.' + encodeURIComponent(cotisation) + '&select=saspay_session_id', { headers: { apikey: cle, Authorization: 'Bearer ' + cle } });
+      if (cRes.ok) {
+        const rows = await cRes.json();
+        sessionControle = (Array.isArray(rows) && rows[0] && rows[0].saspay_session_id) || null;
+      }
+    }
+    const verifie = await paiementConfirme(sessionControle, secretSaspay);
     if (verifie !== true) {
       repondre(res, 202, { ok: true, en_attente: 'paiement_non_confirme', cotisation: cotisation });
       return;
