@@ -525,50 +525,111 @@
 
   function vueRetraits() {
     var payes = S.c.filter(function (c) { return c.statut === 'paye'; });
-    var total = payes.reduce(function (s, c) { return s + c.montant; }, 0);
-    var comm = Math.round(total * (Number(S.cfg.commission_retrait) || 1.5) / 100);
+    var total = payes.reduce(function (s, c) { return s + (Number(c.montant) || 0); }, 0);
     var enAttente = S.r.filter(function (x) { return x.statut === 'en_attente'; });
     var dejaSorti = S.r.reduce(function (s, x) { return s + ((x.statut === 'verse' || x.statut === 'en_attente') ? (Number(x.montant) || 0) : 0); }, 0);
     var soldeReel = Math.max(0, total - dejaSorti);
-    return '<h1 class="text-2xl font-bold mb-4">Mon solde & retraits</h1>' +
-      '<div class="grid grid-cols-2 lg:grid-cols-3 gap-3">' + carte('Solde retirable', fmt(soldeReel)) + carte('En attente', fmt(enAttente.reduce(function (s, x) { return s + x.montant; }, 0))) + carte('Retraits effectués', S.r.filter(function (x) { return x.statut === 'verse'; }).length) + '</div>' +
-      '<div class="mt-6 p-5 rounded-2xl border border-border bg-card"><h2 class="font-semibold mb-3">Nouvelle demande de retrait</h2>' +
-      '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><input id="r-montant" type="number" min="500" placeholder="Montant (FCFA)" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"><select id="r-op" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"><option>MTN MoMo</option><option>Moov Money</option><option>Wave</option></select><input id="r-num" placeholder="Numéro de réception" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"><input id="r-note" placeholder="Motif (facultatif)" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"></div>' +
-      '<p id="r-frais" class="text-sm mt-3 text-muted-foreground">Saisissez un montant pour voir les frais.</p>' +
-      '<button id="r-envoyer" class="mt-3 rounded-md h-11 px-6 gradient-primary text-white font-semibold text-sm">Enregistrer la demande</button>' +
-      '<p class="text-xs text-muted-foreground mt-2">Minimum 500 FCFA · limite quotidienne ' + fmt(S.cfg.limite_retrait) + '. La demande est traitée par un administrateur.</p></div>' +
-      '<div class="mt-5 p-5 rounded-2xl border border-border bg-card"><h2 class="font-semibold mb-3">Historique</h2>' +
-      (S.r.length ? '<table class="w-full text-sm"><thead><tr class="text-left text-muted-foreground border-b border-border"><th class="py-2">Date</th><th class="py-2">Montant</th><th class="py-2">Opérateur</th><th class="py-2">Statut</th></tr></thead><tbody>' + S.r.map(function (x) { return '<tr class="border-b border-border"><td class="py-2">' + dfr(x.created_at) + '</td><td class="py-2">' + fmt(x.montant) + '</td><td class="py-2">' + esc(x.operateur || '—') + '</td><td class="py-2">' + esc(x.statut) + '</td></tr>'; }).join('') + '</tbody></table>' : '<p class="text-sm text-muted-foreground">Aucun retrait pour le moment.</p>') + '</div>';
+    var attenteTotal = enAttente.reduce(function (s, x) { return s + (Number(x.montant) || 0); }, 0);
+    var verses = S.r.filter(function (x) { return x.statut === 'verse'; }).length;
+    var ops = ['MTN MoMo', 'Moov Money', 'Celtiis Cash'];
+    var pastille = function (st) {
+      var map = { en_attente: ['En attente', 'tp-ret-pill tp-ret-pill-gold'], verse: ['Versé', 'tp-ret-pill tp-ret-pill-ok'], rejete: ['Rejeté', 'tp-ret-pill tp-ret-pill-ko'] };
+      var v = map[st] || [st, 'tp-ret-pill'];
+      return '<span class="' + v[1] + '">' + esc(v[0]) + '</span>';
+    };
+    return '<div class="tp-ret">' +
+      '<div class="tp-ret-title"><h1>Mon solde &amp; retraits</h1><p>Retirez vos cotisations validées vers votre compte Mobile Money.</p></div>' +
+      '<div class="tp-ret-hero"><div class="tp-ret-hero-main"><p>Solde retirable</p><strong>' + fmt(soldeReel) + '</strong></div>' +
+        '<div class="tp-ret-hero-grid"><div><span>En attente</span><b>' + fmt(attenteTotal) + '</b></div><div><span>Retraits effectués</span><b>' + verses + '</b></div></div></div>' +
+      '<div class="tp-ret-card"><h2>Nouvelle demande de retrait</h2>' +
+        '<label class="tp-ret-lab" for="r-montant">Montant (FCFA)</label>' +
+        '<input id="r-montant" class="tp-ret-input" type="number" inputmode="numeric" min="500" step="100" placeholder="Ex. 5 000">' +
+        '<div class="tp-ret-chips" id="r-chips"><button type="button" class="tp-ret-chip" data-m="1000">1 000</button><button type="button" class="tp-ret-chip" data-m="2500">2 500</button><button type="button" class="tp-ret-chip" data-m="5000">5 000</button><button type="button" class="tp-ret-chip" data-m="max">Tout</button></div>' +
+        '<p class="tp-ret-hint">Disponible : <b>' + fmt(soldeReel) + '</b> · minimum 500 FCFA</p>' +
+        '<label class="tp-ret-lab">Opérateur</label>' +
+        '<div class="tp-ret-ops" id="r-ops">' + ops.map(function (o, i) { return '<button type="button" class="tp-ret-op' + (i === 0 ? ' is-on' : '') + '" data-op="' + o + '"><span class="tp-ret-op-dot"></span><span>' + o + '</span></button>'; }).join('') + '</div>' +
+        '<input type="hidden" id="r-op" value="' + ops[0] + '">' +
+        '<label class="tp-ret-lab" for="r-num">Numéro de réception</label>' +
+        '<input id="r-num" class="tp-ret-input" type="tel" inputmode="numeric" autocomplete="tel" placeholder="Ex. 0197000000">' +
+        '<label class="tp-ret-lab" for="r-note">Motif (facultatif)</label>' +
+        '<input id="r-note" class="tp-ret-input" placeholder="Ex. frais de scolarité">' +
+        '<div class="tp-ret-sum"><div><span>Frais (5 %)</span><b id="r-frais-v">—</b></div><div class="tp-ret-sum-net"><span>Vous recevez</span><b id="r-net-v">—</b></div></div>' +
+        '<button id="r-envoyer" type="button" class="tp-ret-btn">Enregistrer ma demande</button>' +
+        '<p class="tp-ret-legal">La demande est vérifiée par un administrateur, puis versée sur le numéro indiqué. Limite quotidienne : ' + fmt(S.cfg.limite_retrait) + '.</p></div>' +
+      '<div class="tp-ret-card"><h2>Historique</h2>' + (S.r.length ?
+        '<ul class="tp-ret-hist">' + S.r.map(function (x) { return '<li><div class="tp-ret-hist-l"><b>' + fmt(x.montant) + '</b><span>' + esc(x.operateur || '—') + ' · ' + dfr(x.created_at) + '</span></div>' + pastille(x.statut) + '</li>'; }).join('') + '</ul>'
+        : '<p class="tp-ret-empty">Aucun retrait pour le moment.</p>') + '</div></div>';
   }
 
   function lierRetraits() {
-    var b = $('r-envoyer');
-    if (!b) return;
-    var afficherFrais = function () {
-      var zone = $('r-frais');
-      if (!zone) return;
-      var m = parseInt(($('r-montant') || {}).value, 10) || 0;
-      if (m <= 0) { zone.textContent = 'Saisissez un montant pour voir les frais.'; return; }
-      var frais = Math.round(m * 0.05);
-      zone.innerHTML = 'Frais de transaction (5 %) : <strong>' + fmt(frais) + '</strong> · Vous recevez : <strong>' + fmt(m - frais) + '</strong>';
+    var btn = $('r-envoyer');
+    if (!btn) return;
+    var champ = $('r-montant'), num = $('r-num'), note = $('r-note');
+    var solde = Math.max(0, S.c.filter(function (c) { return c.statut === 'paye'; }).reduce(function (s, c) { return s + (Number(c.montant) || 0); }, 0) - S.r.reduce(function (s, x) { return s + ((x.statut === 'verse' || x.statut === 'en_attente') ? (Number(x.montant) || 0) : 0); }, 0));
+    var puces = function () { return document.querySelectorAll('#r-chips .tp-ret-chip'); };
+    var tuiles = function () { return document.querySelectorAll('#r-ops .tp-ret-op'); };
+    var maj = function () {
+      var m = parseInt((champ.value || '').replace(/\s/g, ''), 10) || 0;
+      var fv = $('r-frais-v'), nv = $('r-net-v');
+      if (fv && nv) {
+        if (m > 0) { var f = Math.round(m * 0.05); fv.textContent = fmt(f); nv.textContent = fmt(m - f); }
+        else { fv.textContent = '—'; nv.textContent = '—'; }
+      }
+      Array.prototype.forEach.call(puces(), function (b) { b.classList.toggle('is-on', parseInt(b.getAttribute('data-m'), 10) === m); });
     };
-    var champ = $('r-montant');
-    if (champ) { champ.addEventListener('input', afficherFrais); champ.addEventListener('change', afficherFrais); }
-    afficherFrais();
-    b.addEventListener('click', function () {
-      var m = parseInt($('r-montant').value, 10) || 0;
-      if (m < 500) { message('Le minimum est de 500 FCFA.', false); return; }
-      var dispo = Math.max(0, S.c.filter(function (c) { return c.statut === 'paye'; }).reduce(function (s, c) { return s + (Number(c.montant) || 0); }, 0) - S.r.reduce(function (s, x) { return s + ((x.statut === 'verse' || x.statut === 'en_attente') ? (Number(x.montant) || 0) : 0); }, 0));
-      if (m > dispo) { message('Solde insuffisant : ' + fmt(dispo) + ' disponibles.', false); return; }
-      sb.from('retraits').insert({ user_id: S.user.id, montant: m, operateur: $('r-op').value, numero: $('r-num').value.trim(), note: $('r-note').value.trim(), statut: 'en_attente' }).then(function (r) {
-        if (r.error) { message(r.error.message, false); return; }
-        var frais = Math.round(m * 0.05);
-        sb.from('journal').insert({ user_id: S.user.id, type: 'retrait', message: 'Demande de retrait de ' + fmt(m) + ' (frais 5 % : ' + fmt(frais) + ', net ' + fmt(m - frais) + ')', montant: m - frais });
-        message('Demande enregistrée.', true); recharger();
+    champ.addEventListener('input', maj);
+    Array.prototype.forEach.call(puces(), function (b) {
+      b.addEventListener('click', function () {
+        var v = b.getAttribute('data-m');
+        champ.value = v === 'max' ? String(solde) : v;
+        maj();
       });
     });
+    Array.prototype.forEach.call(tuiles(), function (b) {
+      b.addEventListener('click', function () {
+        Array.prototype.forEach.call(tuiles(), function (o) { o.classList.remove('is-on'); });
+        b.classList.add('is-on');
+        $('r-op').value = b.getAttribute('data-op');
+      });
+    });
+    maj();
+    var occupe = false;
+    btn.addEventListener('click', function () {
+      if (occupe) return;
+      var m = parseInt((champ.value || '').replace(/\s/g, ''), 10) || 0;
+      var tel = (num.value || '').replace(/[^0-9]/g, '');
+      if (!S.user || !S.user.id) { message('Session expirée : reconnectez-vous pour continuer.', false); return; }
+      if (m < 500) { message('Le minimum est de 500 FCFA.', false); champ.focus(); return; }
+      if (m > solde) { message('Solde insuffisant : ' + fmt(solde) + ' disponibles.', false); return; }
+      if (tel.length < 8) { message('Saisissez un numéro de réception valide.', false); num.focus(); return; }
+      occupe = true;
+      btn.disabled = true;
+      btn.textContent = 'Enregistrement…';
+      var fin = function (ok, texte) {
+        occupe = false;
+        if (btn.parentNode) { btn.disabled = false; btn.textContent = 'Enregistrer ma demande'; }
+        message(texte, !!ok);
+      };
+      var envoyer = null;
+      try {
+        envoyer = sb.from('retraits').insert({ user_id: S.user.id, montant: m, operateur: $('r-op').value, numero: tel, note: (note.value || '').trim(), statut: 'en_attente' }).select('id');
+      } catch (e) { fin(false, 'Erreur inattendue : ' + e.message); return; }
+      try {
+        envoyer.then(function (r) {
+          if (r && r.error) { fin(false, 'Demande refusée : ' + r.error.message); return; }
+          var f = Math.round(m * 0.05);
+          try {
+            sb.from('journal').insert({ user_id: S.user.id, type: 'retrait', message: 'Demande de retrait de ' + fmt(m) + ' (frais 5 % : ' + fmt(f) + ', net ' + fmt(m - f) + ')', montant: m - f });
+          } catch (e2) {}
+          occupe = false;
+          message('Demande de ' + fmt(m) + ' enregistrée. Vous recevrez ' + fmt(m - f) + '.', true);
+          champ.value = '';
+          recharger();
+          setTimeout(function () { if (btn.parentNode) { btn.disabled = false; btn.textContent = 'Enregistrer ma demande'; } }, 5000);
+        }, function () { fin(false, 'Connexion impossible. Vérifiez votre réseau et réessayez.'); });
+      } catch (e3) { fin(false, 'Erreur inattendue : ' + e3.message); }
+    });
   }
-
   function vueVerification() {
     var attente = S.c.filter(function (c) { return c.statut !== 'paye'; });
     var payes = S.c.filter(function (c) { return c.statut === 'paye'; });
