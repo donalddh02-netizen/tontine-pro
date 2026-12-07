@@ -33,6 +33,10 @@
     ['/profil', 'Mon profil', 'compte']
   ];
 
+  // Écrans réservés à l'administration : masqués du menu et bloqués par URL pour les membres.
+  var ADMIN_ONLY = { '/revenus': 1, '/utilisateurs': 1, '/journal': 1, '/configuration': 1, '/rapports': 1, '/annuaire': 1, '/rappels': 1 };
+  function ecranAutorise(route) { return !!S.isAdmin || !ADMIN_ONLY[route]; }
+
   function message(texte, ok) {
     var z = document.createElement('div');
     z.className = 'fixed left-1/2 -translate-x-1/2 bottom-6 z-[200] px-4 py-3 rounded-xl shadow-lg text-sm text-white ' + (ok ? 'bg-primary' : 'bg-red-600');
@@ -76,13 +80,13 @@
     ['principal', 'outils', 'compte'].forEach(function (groupe) {
       var zone = $('menu-' + groupe);
       if (!zone) return;
-      zone.innerHTML = MENU.filter(function (x) { return x[2] === groupe; }).map(function (x) {
+      zone.innerHTML = MENU.filter(function (x) { return x[2] === groupe && ecranAutorise(x[0]); }).map(function (x) {
         var actif = courant.indexOf(x[0]) === 0;
         return '<a href="#' + x[0] + '" class="block px-2 py-2 rounded-lg ' + (actif ? 'bg-primary/10 text-primary font-medium' : 'text-muted-foreground hover:bg-muted') + '">' + x[1] + (GROUPES_EN_PAUSE && x[0] === '/groupes' ? ' <span style="font-size:10px;padding:1px 6px;border-radius:999px;background:rgba(245,158,11,.16);color:#B45309;margin-left:6px;white-space:nowrap">Bientôt</span>' : '') + '</a>';
       }).join('');
       var sel = $('menu-mobile');
       if (sel && groupe === 'principal') {
-        sel.innerHTML = MENU.map(function (x) { return '<option value="#' + x[0] + '"' + (courant.indexOf(x[0]) === 0 ? ' selected' : '') + '>' + x[1] + (GROUPES_EN_PAUSE && x[0] === '/groupes' ? ' (bientôt)' : '') + '</option>'; }).join('');
+        sel.innerHTML = MENU.filter(function (x) { return ecranAutorise(x[0]); }).map(function (x) { return '<option value="#' + x[0] + '"' + (courant.indexOf(x[0]) === 0 ? ' selected' : '') + '>' + x[1] + (GROUPES_EN_PAUSE && x[0] === '/groupes' ? ' (bientôt)' : '') + '</option>'; }).join('');
       }
     });
     var u = $('menu-user');
@@ -753,6 +757,7 @@
     var h = (location.hash || '#/tableau').replace('#', '');
     var parts = h.split('/').filter(Boolean);
     var route = '/' + (parts[0] || 'tableau');
+    if (!ecranAutorise(route)) { route = '/tableau'; h = '/tableau'; }
     var id = parts[1];
     var html = '', apres = null;
     if (route === '/tableau') { html = vueTableau(); }
