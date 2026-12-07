@@ -208,3 +208,21 @@ body.tp-app .tp-topbar>*{pointer-events:auto}
 .tp-carte:hover{transform:translateY(-2px);box-shadow:0 0 0 1px rgba(16,185,129,.55),0 16px 34px -18px rgba(16,185,129,.75)}
 .tp-carte-barre{height:6px;border-radius:99px;background:rgba(127,145,158,.25);overflow:hidden;margin-top:auto}
 .case.attente{background:rgba(245,158,11,.18)!important;border-color:#F59E0B!important;color:#F59E0B!important;font-weight:600}
+
+/* Carnet de cotisation — maquette marine & émeraude */
+.tp-carnet{background:#0B1F2A;border:1px solid rgba(16,185,129,.35);border-radius:20px;padding:16px;color:#EAF2F6;box-shadow:0 10px 30px -20px rgba(11,31,42,.8)}
+.tp-carnet-tete{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
+.tp-carnet-nom{margin:0;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#9FB3BF}
+.tp-carnet-sous{margin:4px 0 0;font-size:22px;font-weight:700;color:#fff;line-height:1.1}
+.tp-carnet-sous span{font-size:13px;font-weight:500;color:#9FB3BF}
+.tp-carnet-pastille{background:rgba(14,159,110,.18);border:1px solid rgba(16,185,129,.5);color:#4ADE80;border-radius:99px;padding:6px 12px;font-size:13px;font-weight:700;white-space:nowrap}
+.tp-carnet-grille{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.tp-case{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:10px;border:1px solid rgba(159,179,191,.28);background:transparent;color:#C7D5DD;font-size:12px;font-weight:600;padding:0;cursor:pointer;transition:transform .12s}
+.tp-case:not(:disabled):hover{transform:translateY(-1px)}
+.tp-case.paye{background:linear-gradient(135deg,#0E9F6E,#12B981);border-color:#12B981;color:#fff}
+.tp-case.attente{background:rgba(232,180,74,.16);border-color:#E8B44A;color:#E8B44A}
+.tp-carnet-btn{display:block;width:100%;height:48px;margin-top:16px;border:none;border-radius:12px;background:linear-gradient(135deg,#0E9F6E,#12B981);color:#fff;font-size:14px;font-weight:700;cursor:pointer}
+.tp-carnet-btn:disabled{opacity:.7;cursor:default}
+.tp-carnet-aide{margin:8px 0 0;font-size:11px;color:#9FB3BF;text-align:center;line-height:1.4}
+.tp-carnet-pied{margin:10px 0 0;text-align:center;font-size:12px;font-weight:600;color:#9FB3BF}
+@media (max-width:380px){.tp-carnet{padding:13px}.tp-carnet-grille{gap:6px}.tp-case{font-size:11px;border-radius:8px}}
