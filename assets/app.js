@@ -8,9 +8,10 @@
   }
   var $ = function (id) { return document.getElementById(id); };
   var fmt = function (n) { return (Number(n) || 0).toLocaleString('fr-FR') + ' FCFA'; };
+  var fraisDe = function (m) { var b = Math.round(Number(m) || 0); var f = Math.round(b * 0.05); return { base: b, frais: f, total: b + f }; };
   var dfr = function (v) { return v ? new Date(v).toLocaleDateString('fr-FR') : '—'; };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); };
-  var S = { user: null, profil: {}, isAdmin: false, t: [], m: [], c: [], r: [], j: [], cfg: { commission_retrait: 10, limite_retrait: 200000 }, wiz: { step: 1, data: {} } };
+  var S = { user: null, profil: {}, isAdmin: false, t: [], m: [], c: [], r: [], j: [], cfg: { commission_retrait: 1.5, limite_retrait: 200000 }, wiz: { step: 1, data: {} } };
 
   var GROUPES_EN_PAUSE = true; // Tontines de groupe en pause : badge « Bientôt ».
 
@@ -95,11 +96,11 @@
   function vueTableau() {
     var payes = S.c.filter(function (c) { return c.statut === 'paye'; });
     var total = payes.reduce(function (s, c) { return s + (c.montant || 0); }, 0);
-    var comm = Math.round(total * (Number(S.cfg.commission_retrait) || 10) / 100);
+    var comm = Math.round(total * (Number(S.cfg.commission_retrait) || 1.5) / 100);
     var attente = S.c.filter(function (c) { return c.statut !== 'paye'; }).length;
     return '<h1 class="text-2xl font-bold mb-1">Tableau de bord</h1><p class="text-sm text-muted-foreground mb-6">' + (S.isAdmin ? 'Espace administrateur' : 'Votre espace') + ' · ' + dfr(new Date()) + '</p>' +
       '<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">' +
-      carte('Total collecté', fmt(total)) + carte('Commissions (' + (S.cfg.commission_retrait || 10) + ' %)', fmt(comm)) +
+      carte('Total collecté', fmt(total)) + carte('Marge nette (' + (S.cfg.commission_retrait || 1.5) + ' %)', fmt(comm)) +
       carte('Cotisations en attente', attente) + carte('Groupes' + (GROUPES_EN_PAUSE ? ' · bientôt' : ''), mesTontines('groupe').length) + '</div>' +
       '<div class="mt-6 p-5 rounded-2xl border border-border bg-card"><h2 class="font-semibold mb-3">Dernières activités</h2>' +
       (S.j.length ? '<ul class="space-y-2 text-sm">' + S.j.slice(0, 8).map(function (e) { return '<li class="flex justify-between gap-3"><span>' + esc(e.message) + '</span><span class="text-muted-foreground whitespace-nowrap">' + dfr(e.created_at) + '</span></li>'; }).join('') + '</ul>' : '<p class="text-sm text-muted-foreground">Aucune activité pour l\'instant.</p>') + '</div>';
@@ -153,7 +154,7 @@
       '<p><span class="text-muted-foreground">Cotisation :</span> ' + fmt(d.montant) + ' ' + esc(d.frequence) + '</p>' +
       '<p><span class="text-muted-foreground">Personnes :</span> ' + d.nb_membres + ' · ' + d.nb_paiements + ' paiements chacun</p>' +
       '<p><span class="text-muted-foreground">Cagnotte par tour :</span> ' + fmt(cagnotte) + '</p>' +
-      '<p><span class="text-muted-foreground">Commission au retrait (' + (S.cfg.commission_retrait || 10) + ' %) :</span> ' + fmt(Math.round(cagnotte * (S.cfg.commission_retrait || 10) / 100)) + '</p>' +
+      '<p><span class="text-muted-foreground">Marge nette après SasPay (' + (S.cfg.commission_retrait || 1.5) + ' %) :</span> ' + fmt(Math.round(cagnotte * (S.cfg.commission_retrait || 1.5) / 100)) + '</p>' +
       '<p><span class="text-muted-foreground">Total collecté :</span> ' + fmt(cagnotte * d.nb_paiements) + '</p>' +
       '<div class="flex gap-3 pt-2"><button id="retour2" class="rounded-md h-11 px-5 border border-input font-medium">Modifier</button><button id="valider" class="rounded-md h-11 px-6 gradient-primary text-white font-semibold">Valider et créer la tontine</button></div></div>';
   }
@@ -169,7 +170,7 @@
       function calculer() {
         var m = parseInt($('f-montant').value, 10) || 0;
         var nb = w.data.nb_membres || 8;
-        $('apercu1').innerHTML = 'Cagnotte par tour : <strong>' + fmt(m * nb) + '</strong><br>Commission (' + (S.cfg.commission_retrait || 10) + ' %) : ' + fmt(Math.round(m * nb * (S.cfg.commission_retrait || 10) / 100)) + '<br>Bénéficiaire net : <strong>' + fmt(m * nb - Math.round(m * nb * (S.cfg.commission_retrait || 10) / 100)) + '</strong>';
+        $('apercu1').innerHTML = 'Cagnotte par tour : <strong>' + fmt(m * nb) + '</strong><br>Marge nette (' + (S.cfg.commission_retrait || 1.5) + ' %) : ' + fmt(Math.round(m * nb * (S.cfg.commission_retrait || 1.5) / 100)) + '<br>Bénéficiaire net : <strong>' + fmt(m * nb - Math.round(m * nb * (S.cfg.commission_retrait || 1.5) / 100)) + '</strong>';
       }
       calculer();
       $('suite1').addEventListener('click', function () {
@@ -465,7 +466,7 @@
       '<div class="mt-3 p-5 rounded-2xl border border-border bg-card"><h1 class="text-xl font-bold">' + esc(t.nom) + '</h1><p class="text-sm text-muted-foreground">' + fmt(t.montant) + ' / ' + esc(t.frequence) + '</p>' +
       '<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 text-sm"><div><p class="text-muted-foreground">Versées</p><p class="font-semibold">' + c.length + '/' + nb + '</p></div><div><p class="text-muted-foreground">Total cotisé</p><p class="font-semibold">' + fmt(c.reduce(function (s, x) { return s + x.montant; }, 0)) + '</p></div><div><p class="text-muted-foreground">Vous recevrez</p><p class="font-semibold">' + fmt(Math.max(0, (nb - 1) * t.montant)) + '</p></div><div><p class="text-muted-foreground">Restantes</p><p class="font-semibold">' + (nb - c.length) + '</p></div></div></div>' +
       '<div class="mt-5 p-5 rounded-2xl border border-border bg-card"><h2 class="font-semibold mb-3">Carnet de cotisation</h2><div class="grid grid-cols-7 sm:grid-cols-10 gap-2">' + cases + '</div>' +
-      (c.length < nb ? '<button id="btn-payer-cot" class="mt-4 w-full h-12 rounded-xl gradient-primary text-white font-semibold text-sm">Payer ' + fmt(t.montant) + ' par Mobile Money</button><p class="text-[11px] text-muted-foreground mt-2">La case se valide automatiquement dès que SasPay confirme le paiement.</p>' : '<p class="text-sm text-muted-foreground mt-3">Carnet complet : toutes les cotisations sont versées.</p>') +
+      (c.length < nb ? '<button id="btn-payer-cot" class="mt-4 w-full h-12 rounded-xl gradient-primary text-white font-semibold text-sm">Payer ' + fmt(fraisDe(t.montant).total) + ' par Mobile Money</button><p class="text-[11px] text-muted-foreground mt-2">Cotisation ' + fmt(t.montant) + ' + frais de service ' + fmt(fraisDe(t.montant).frais) + ' = ' + fmt(fraisDe(t.montant).total) + '. La case se valide automatiquement dès que SasPay confirme le paiement.</p>' : '<p class="text-sm text-muted-foreground mt-3">Carnet complet : toutes les cotisations sont versées.</p>') +
       (admin ? '<p class="text-xs text-muted-foreground mt-3">Cliquez sur une case pour enregistrer ou annuler une cotisation.</p>' : '') + '</div>' +
       '<div class="mt-5 p-5 rounded-2xl border border-border bg-card"><h2 class="font-semibold mb-2">Retrait</h2><p class="text-sm text-muted-foreground">' + (c.length < 2 ? 'Vous devez cotiser au moins 2 fois pour demander un retrait.' : 'Vous pouvez demander un retrait depuis « Mon solde & retraits ».') + '</p><a href="#/retraits" class="inline-block mt-3 text-sm text-primary font-medium">Aller aux retraits →</a></div>';
   }
@@ -484,9 +485,9 @@
           return fetch('/api/cotisation-payer', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ tontine_id: id, tour: tour }) }).then(function (x) { return x.json(); });
         }).then(function (d) {
           if (d && d.checkout_url) { location.href = d.checkout_url; return; }
-          bp.disabled = false; bp.textContent = 'Payer ' + fmt(t.montant) + ' par Mobile Money';
+          bp.disabled = false; bp.textContent = 'Payer ' + fmt(fraisDe(t.montant).total) + ' par Mobile Money';
           message((d && d.error) ? 'Paiement indisponible : ' + d.error : 'Paiement indisponible pour le moment.', false);
-        }).catch(function () { bp.disabled = false; bp.textContent = 'Payer ' + fmt(t.montant) + ' par Mobile Money'; message('Connexion impossible.', false); });
+        }).catch(function () { bp.disabled = false; bp.textContent = 'Payer ' + fmt(fraisDe(t.montant).total) + ' par Mobile Money'; message('Connexion impossible.', false); });
       });
     }
     if (!t || !estAdminT(t)) return;
@@ -517,10 +518,10 @@
   function vueRetraits() {
     var payes = S.c.filter(function (c) { return c.statut === 'paye'; });
     var total = payes.reduce(function (s, c) { return s + c.montant; }, 0);
-    var comm = Math.round(total * (Number(S.cfg.commission_retrait) || 10) / 100);
+    var comm = Math.round(total * (Number(S.cfg.commission_retrait) || 1.5) / 100);
     var enAttente = S.r.filter(function (x) { return x.statut === 'en_attente'; });
     return '<h1 class="text-2xl font-bold mb-4">Mon solde & retraits</h1>' +
-      '<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">' + carte('Solde retirable', fmt(comm)) + carte('En attente', fmt(enAttente.reduce(function (s, x) { return s + x.montant; }, 0))) + carte('Retraits effectués', S.r.filter(function (x) { return x.statut === 'verse'; }).length) + carte('Commission', (S.cfg.commission_retrait || 10) + ' %') + '</div>' +
+      '<div class="grid grid-cols-2 lg:grid-cols-4 gap-3">' + carte('Solde retirable', fmt(comm)) + carte('En attente', fmt(enAttente.reduce(function (s, x) { return s + x.montant; }, 0))) + carte('Retraits effectués', S.r.filter(function (x) { return x.statut === 'verse'; }).length) + carte('Marge nette', (S.cfg.commission_retrait || 1.5) + ' %') + '</div>' +
       '<div class="mt-6 p-5 rounded-2xl border border-border bg-card"><h2 class="font-semibold mb-3">Nouvelle demande de retrait</h2>' +
       '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><input id="r-montant" type="number" min="500" placeholder="Montant (FCFA)" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"><select id="r-op" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"><option>MTN MoMo</option><option>Moov Money</option><option>Wave</option></select><input id="r-num" placeholder="Numéro de réception" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"><input id="r-note" placeholder="Motif (facultatif)" class="rounded-md border border-input bg-transparent px-3 h-11 text-sm"></div>' +
       '<button id="r-envoyer" class="mt-3 rounded-md h-11 px-6 gradient-primary text-white font-semibold text-sm">Enregistrer la demande</button>' +
@@ -552,7 +553,7 @@
       (S.c.length ? '<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-muted-foreground border-b border-border"><th class="py-2">Membre</th><th class="py-2">Tontine</th><th class="py-2">Montant</th><th class="py-2">Statut</th><th class="py-2"></th></tr></thead><tbody>' + S.c.slice(0, 50).map(function (c) {
         var m = S.m.filter(function (x) { return x.id === c.membre_id; })[0];
         var t = S.t.filter(function (x) { return x.id === c.tontine_id; })[0];
-        return '<tr class="border-b border-border"><td class="py-2">' + esc(m ? m.nom : '—') + '</td><td class="py-2">' + esc(t ? t.nom : '—') + '</td><td class="py-2">' + fmt(c.montant) + '</td><td class="py-2">' + (c.statut === 'paye' ? 'Confirmé' : 'En attente') + '</td><td class="py-2 text-right">' + (c.statut === 'paye' ? '' : '<button class="btn-payer text-xs px-3 py-2 rounded-md gradient-primary text-white font-semibold" data-c="' + c.id + '">Payer avec SasPay</button>') + '</td></tr>';
+        return '<tr class="border-b border-border"><td class="py-2">' + esc(m ? m.nom : '—') + '</td><td class="py-2">' + esc(t ? t.nom : '—') + '</td><td class="py-2">' + fmt(fraisDe(c.montant).total) + '<span class="block text-[11px] text-muted-foreground">dont ' + fmt(fraisDe(c.montant).frais) + ' de frais</span></td><td class="py-2">' + (c.statut === 'paye' ? 'Confirmé' : 'En attente') + '</td><td class="py-2 text-right">' + (c.statut === 'paye' ? '' : '<button class="btn-payer text-xs px-3 py-2 rounded-md gradient-primary text-white font-semibold" data-c="' + c.id + '">Payer avec SasPay</button>') + '</td></tr>';
       }).join('') + '</tbody></table></div>' : '<p class="text-sm text-muted-foreground">Aucune transaction.</p>') + '</div>';
   }
 
@@ -605,7 +606,7 @@
   function vueConfiguration() {
     if (!S.isAdmin) return '<p class="text-sm text-muted-foreground">Section réservée à l\'administrateur.</p>';
     return '<h1 class="text-2xl font-bold mb-4">Configuration</h1><div class="p-5 rounded-2xl border border-border bg-card grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl">' +
-      '<div class="space-y-2"><label class="text-sm font-medium">Commission au retrait (%)</label><input id="c-com" type="number" step="0.5" value="' + (S.cfg.commission_retrait || 10) + '" class="w-full rounded-md border border-input bg-transparent px-3 h-11"></div>' +
+      '<div class="space-y-2"><label class="text-sm font-medium">Marge nette après SasPay (%)</label><input id="c-com" type="number" step="0.5" value="' + (S.cfg.commission_retrait || 1.5) + '" class="w-full rounded-md border border-input bg-transparent px-3 h-11"></div>' +
       '<div class="space-y-2"><label class="text-sm font-medium">Limite de retrait (FCFA)</label><input id="c-lim" type="number" value="' + (S.cfg.limite_retrait || 200000) + '" class="w-full rounded-md border border-input bg-transparent px-3 h-11"></div>' +
       '<div class="space-y-2"><label class="text-sm font-medium">Prix Standard</label><input id="c-std" type="number" value="' + (S.cfg.prix_standard || 500) + '" class="w-full rounded-md border border-input bg-transparent px-3 h-11"></div>' +
       '<div class="space-y-2"><label class="text-sm font-medium">Prix Premium</label><input id="c-pem" type="number" value="' + (S.cfg.prix_premium || 1500) + '" class="w-full rounded-md border border-input bg-transparent px-3 h-11"></div>' +
@@ -670,7 +671,7 @@
   function vueRapports() {
     var payes = S.c.filter(function (c) { return c.statut === 'paye'; });
     var total = payes.reduce(function (s, c) { return s + c.montant; }, 0);
-    return '<h1 class="text-2xl font-bold mb-4">Rapports financiers</h1><div class="grid grid-cols-2 lg:grid-cols-4 gap-3">' + carte('Total cotisé', fmt(total)) + carte('Paiements', payes.length) + carte('Commissions', fmt(Math.round(total * (S.cfg.commission_retrait || 10) / 100))) + carte('Retraits', S.r.length) + '</div>';
+    return '<h1 class="text-2xl font-bold mb-4">Rapports financiers</h1><div class="grid grid-cols-2 lg:grid-cols-4 gap-3">' + carte('Total cotisé', fmt(total)) + carte('Paiements', payes.length) + carte('Commissions', fmt(Math.round(total * (S.cfg.commission_retrait || 1.5) / 100))) + carte('Retraits', S.r.length) + '</div>';
   }
 
   function vueAnnuaire() {
@@ -695,7 +696,7 @@
     if (!S.isAdmin) return '<p class="text-sm text-muted-foreground">Section réservée à l\'administrateur.</p>';
     var payes = S.c.filter(function (c) { return c.statut === 'paye'; });
     var total = payes.reduce(function (s, c) { return s + c.montant; }, 0);
-    return '<h1 class="text-2xl font-bold mb-4">Revenus</h1><div class="grid grid-cols-2 lg:grid-cols-4 gap-3">' + carte('Montant total', fmt(total)) + carte('Commissions', fmt(Math.round(total * (S.cfg.commission_retrait || 10) / 100))) + carte('Transactions', payes.length) + carte('Retraits en attente', S.r.filter(function (x) { return x.statut === 'en_attente'; }).length) + '</div>';
+    return '<h1 class="text-2xl font-bold mb-4">Revenus</h1><div class="grid grid-cols-2 lg:grid-cols-4 gap-3">' + carte('Montant total', fmt(total)) + carte('Commissions', fmt(Math.round(total * (S.cfg.commission_retrait || 1.5) / 100))) + carte('Transactions', payes.length) + carte('Retraits en attente', S.r.filter(function (x) { return x.statut === 'en_attente'; }).length) + '</div>';
   }
 
   function vueNotifications() {
