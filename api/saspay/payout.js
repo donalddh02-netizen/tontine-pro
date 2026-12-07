@@ -63,7 +63,7 @@ module.exports = async function handler(req, res) {
   const msisdn = String(ret.numero || '').replace(/[^0-9]/g, '');
   if (msisdn.length < 8) return json(res, 400, { error: 'numero_invalide', message: 'Numéro de réception invalide.' });
 
-  const frais = Math.round(montant * 0.05);
+  const frais = Math.min(Math.round(montant * 0.05), Math.max(0, montant - 200));
   const net = montant - frais;
 
   const payload = {
