@@ -226,3 +226,49 @@ body.tp-app .tp-topbar>*{pointer-events:auto}
 .tp-carnet-aide{margin:8px 0 0;font-size:11px;color:#9FB3BF;text-align:center;line-height:1.4}
 .tp-carnet-pied{margin:10px 0 0;text-align:center;font-size:12px;font-weight:600;color:#9FB3BF}
 @media (max-width:380px){.tp-carnet{padding:13px}.tp-carnet-grille{gap:6px}.tp-case{font-size:11px;border-radius:8px}}
+
+/* ---- Retraits (écran membre) ---- */
+.tp-ret{max-width:760px}
+.tp-ret-title h1{font-size:1.5rem;font-weight:800;margin:0}
+.tp-ret-title p{font-size:.85rem;color:hsl(var(--muted-foreground));margin:.35rem 0 1rem}
+.tp-ret-hero{background:linear-gradient(135deg,#0B1F2A,#12303D);color:#fff;border-radius:20px;padding:20px 20px 18px;box-shadow:0 12px 30px rgba(11,31,42,.18)}
+.tp-ret-hero-main p{margin:0;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:rgba(255,255,255,.62)}
+.tp-ret-hero-main strong{display:block;font-size:1.9rem;font-weight:800;margin-top:.15rem;letter-spacing:-.02em}
+.tp-ret-hero-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,.14)}
+.tp-ret-hero-grid span{display:block;font-size:.72rem;color:rgba(255,255,255,.6)}
+.tp-ret-hero-grid b{display:block;font-size:1rem;margin-top:2px}
+.tp-ret-card{margin-top:16px;background:hsl(var(--card));color:hsl(var(--card-foreground));border:1px solid hsl(var(--border));border-radius:18px;padding:18px}
+.tp-ret-card h2{margin:0 0 14px;font-size:1rem;font-weight:700}
+.tp-ret-lab{display:block;font-size:.78rem;font-weight:600;color:hsl(var(--muted-foreground));margin:12px 0 6px}
+.tp-ret-input{width:100%;height:48px;padding:0 14px;border-radius:12px;border:1px solid hsl(var(--input));background:transparent;color:inherit;font-size:1rem}
+.tp-ret-input:focus{outline:none;border-color:#0E9F6E;box-shadow:0 0 0 3px rgba(14,159,110,.16)}
+.tp-ret-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.tp-ret-chip{border:1px solid hsl(var(--border));background:transparent;color:inherit;border-radius:999px;padding:8px 14px;font-size:.82rem;font-weight:600}
+.tp-ret-chip.is-on{background:#0E9F6E;border-color:#0E9F6E;color:#fff}
+.tp-ret-hint{margin:8px 0 0;font-size:.76rem;color:hsl(var(--muted-foreground))}
+.tp-ret-ops{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+@media(max-width:420px){.tp-ret-ops{grid-template-columns:1fr}}
+.tp-ret-op{display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:8px;border-radius:14px;border:1px solid hsl(var(--border));background:transparent;color:inherit;font-size:.82rem;font-weight:600;text-align:center}
+.tp-ret-op-dot{width:9px;height:9px;border-radius:50%;border:2px solid hsl(var(--muted-foreground));flex:none}
+.tp-ret-op.is-on{border-color:#0E9F6E;background:rgba(14,159,110,.1);color:#0E9F6E}
+.tp-ret-op.is-on .tp-ret-op-dot{border-color:#0E9F6E;background:#0E9F6E}
+.tp-ret-sum{margin-top:16px;padding:12px 14px;border-radius:14px;background:rgba(14,159,110,.1);border:1px solid rgba(14,159,110,.25)}
+.tp-ret-sum div{display:flex;justify-content:space-between;font-size:.85rem;padding:3px 0;color:hsl(var(--muted-foreground))}
+.tp-ret-sum b{color:hsl(var(--card-foreground))}
+.tp-ret-sum-net{border-top:1px solid rgba(14,159,110,.25);margin-top:4px;padding-top:7px!important}
+.tp-ret-sum-net b{color:#0E9F6E}
+.tp-ret-btn{width:100%;height:50px;margin-top:14px;border:0;border-radius:14px;background:linear-gradient(135deg,#0E9F6E,#12B981);color:#fff;font-weight:700;font-size:.95rem}
+.tp-ret-btn:disabled{opacity:.65}
+.tp-ret-legal{margin:10px 0 0;font-size:.72rem;color:hsl(var(--muted-foreground))}
+.tp-ret-hist{list-style:none;margin:0;padding:0}
+.tp-ret-hist li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid hsl(var(--border))}
+.tp-ret-hist li:last-child{border-bottom:0}
+.tp-ret-hist-l b{display:block;font-size:.9rem}
+.tp-ret-hist-l span{display:block;font-size:.74rem;color:hsl(var(--muted-foreground));margin-top:2px}
+.tp-ret-pill{font-size:.72rem;font-weight:700;padding:5px 11px;border-radius:999px;white-space:nowrap}
+.tp-ret-pill-gold{background:rgba(232,180,74,.18);color:#9A6B0F}
+.tp-ret-pill-ok{background:rgba(14,159,110,.14);color:#0E9F6E}
+.tp-ret-pill-ko{background:rgba(220,38,38,.12);color:#DC2626}
+html[data-theme="dark"] .tp-ret-pill-gold{color:#F3CB74}
+html[data-theme="dark"] .tp-ret-sum{background:rgba(14,159,110,.14)}
+.tp-ret-empty{margin:0;font-size:.85rem;color:hsl(var(--muted-foreground))}
