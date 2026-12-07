@@ -68,8 +68,9 @@ module.exports = async function handler(req, res) {
     const cle = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || '';
     const secretSaspay = process.env.SASPAY_SECRET_KEY || '';
 
-    const echec = /echou|échou|echec|échec|annul|cancel|fail|refus|expire/i.test(evenement);
-    const paye = !echec && !!evenement;
+    const echec = /echou|échou|echec|échec|annul|cancel|fail|refus|expire|created|cr��ée|cree|pending|attente/i.test(evenement);
+    const succes = /success|succes|succès|paid|paye|payé|reussi|réussi|completed|complete|effectue|effectué/i.test(evenement);
+    const paye = succes && !echec;
     if (!paye || !cle) { repondre(res, 200, { ok: true, recu: evenement || 'sans_event', cotisation: cotisation || null }); return; }
 
     const entetes = { apikey: cle, Authorization: 'Bearer ' + cle, 'Content-Type': 'application/json', Prefer: 'return=minimal' };
@@ -85,7 +86,7 @@ module.exports = async function handler(req, res) {
 
     // Contrôle serveur à serveur : la session doit être réellement payée chez SasPay.
     const verifie = await paiementConfirme(session, secretSaspay);
-    if (verifie === false) {
+    if (verifie !== true) {
       repondre(res, 202, { ok: true, en_attente: 'paiement_non_confirme', cotisation: cotisation });
       return;
     }
