@@ -28,17 +28,26 @@ if(!document.getElementById('tp-theme-script')){var _t=document.createElement('s
   window.addEventListener('beforeinstallprompt', function (e) {
     e.preventDefault();
     installEvent = e;
+    if (localStorage.getItem('tp_install_vu') === '1') return;
+    var boite = document.createElement('div');
+    boite.id = 'install-app';
+    boite.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:40;display:flex;align-items:center;gap:6px';
     var btn = document.createElement('button');
-    btn.id = 'install-app';
     btn.textContent = 'Installer l\'application';
     btn.className = 'gradient-primary text-white';
-    btn.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:60;padding:12px 16px;border-radius:9999px;font-size:14px;font-weight:600;box-shadow:0 10px 20px rgba(0,0,0,.15);border:none;cursor:pointer';
+    btn.style.cssText = 'padding:10px 14px;border-radius:9999px;font-size:13px;font-weight:600;box-shadow:0 6px 14px rgba(0,0,0,.18);border:none;cursor:pointer';
     btn.addEventListener('click', function () {
       if (!installEvent) return;
       installEvent.prompt();
-      installEvent.userChoice.then(function () { btn.remove(); installEvent = null; });
+      installEvent.userChoice.then(function () { boite.remove(); installEvent = null; });
     });
-    document.body.appendChild(btn);
+    var fermer = document.createElement('button');
+    fermer.type = 'button'; fermer.setAttribute('aria-label', 'Fermer');
+    fermer.textContent = '×';
+    fermer.style.cssText = 'width:28px;height:28px;border-radius:9999px;border:none;background:rgba(0,0,0,.55);color:#fff;font-size:16px;line-height:1;cursor:pointer';
+    fermer.addEventListener('click', function () { try { localStorage.setItem('tp_install_vu', '1'); } catch (e) {} boite.remove(); });
+    boite.appendChild(btn); boite.appendChild(fermer);
+    document.body.appendChild(boite);
   });
 
   document.addEventListener('DOMContentLoaded', function () {
