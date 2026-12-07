@@ -459,14 +459,18 @@
     for (var i = 1; i <= nb; i++) {
       var faite = c.some(function (x) { return x.tour === i; });
       var enAtt = cotsDe(id).filter(function (x) { return x.tour === i && x.statut !== 'paye'; }).length > 0;
-      cases += '<button class="case text-xs h-9 rounded-md border ' + (faite ? 'bg-primary text-white border-primary' : (enAtt ? 'attente' : 'border-input')) + '" data-t="' + i + '" data-etat="' + (faite ? 'paye' : (enAtt ? 'attente' : 'libre')) + '">' + i + '</button>';
+      cases += '<button class="case tp-case ' + (faite ? 'paye' : (enAtt ? 'attente' : '')) + '" data-t="' + i + '" data-etat="' + (faite ? 'paye' : (enAtt ? 'attente' : 'libre')) + '">' + i + '</button>';
     }
     var admin = estAdminT(t);
     return '<a href="#/individuelles" class="text-sm text-primary">← Tontines individuelles</a>' +
       '<div class="mt-3 p-5 rounded-2xl border border-border bg-card"><h1 class="text-xl font-bold">' + esc(t.nom) + '</h1><p class="text-sm text-muted-foreground">' + fmt(t.montant) + ' / ' + esc(t.frequence) + '</p>' +
       '<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 text-sm"><div><p class="text-muted-foreground">Versées</p><p class="font-semibold">' + c.length + '/' + nb + '</p></div><div><p class="text-muted-foreground">Total cotisé</p><p class="font-semibold">' + fmt(c.reduce(function (s, x) { return s + x.montant; }, 0)) + '</p></div><div><p class="text-muted-foreground">Vous recevrez</p><p class="font-semibold">' + fmt(Math.max(0, (nb - 1) * t.montant)) + '</p></div><div><p class="text-muted-foreground">Restantes</p><p class="font-semibold">' + (nb - c.length) + '</p></div></div></div>' +
-      '<div class="mt-5 p-5 rounded-2xl border border-border bg-card"><h2 class="font-semibold mb-3">Carnet de cotisation</h2><div class="grid grid-cols-7 sm:grid-cols-10 gap-2">' + cases + '</div>' +
-      (c.length < nb ? '<button id="btn-payer-cot" class="mt-4 w-full h-12 rounded-xl gradient-primary text-white font-semibold text-sm">Payer ' + fmt(fraisDe(t.montant).total) + ' par Mobile Money</button><p class="text-[11px] text-muted-foreground mt-2">Cotisation ' + fmt(t.montant) + ' + frais de service ' + fmt(fraisDe(t.montant).frais) + ' = ' + fmt(fraisDe(t.montant).total) + '. La case se valide automatiquement dès que SasPay confirme le paiement.</p>' : '<p class="text-sm text-muted-foreground mt-3">Carnet complet : toutes les cotisations sont versées.</p>') +
+      '<div class="mt-5"><h2 class="font-semibold mb-3">Carnet de cotisation</h2><div class="tp-carnet">' +
+      '<div class="tp-carnet-tete"><div><p class="tp-carnet-nom">' + esc(t.nom) + '</p><p class="tp-carnet-sous">' + fmt(t.montant) + '<span> / ' + esc(t.frequence) + '</span></p></div><span class="tp-carnet-pastille">' + c.length + ' / ' + nb + '</span></div>' +
+      '<div class="tp-carnet-grille">' + cases + '</div>' +
+      (c.length < nb ? '<button id="btn-payer-cot" class="tp-carnet-btn">Payer ' + fmt(fraisDe(t.montant).total) + '</button><p class="tp-carnet-aide">Cotisation ' + fmt(t.montant) + ' + frais de service ' + fmt(fraisDe(t.montant).frais) + ' = ' + fmt(fraisDe(t.montant).total) + '. La case se valide dès que SasPay confirme.</p>' : '<p class="tp-carnet-aide">Carnet complet : toutes les cotisations sont versées.</p>') +
+      '<p class="tp-carnet-pied">' + fmt(c.reduce(function (som, x) { return som + (Number(x.montant) || 0); }, 0)) + ' cotisés</p>' +
+      '</div></div>' +
       (admin ? '<p class="text-xs text-muted-foreground mt-3">Cliquez sur une case pour enregistrer ou annuler une cotisation.</p>' : '') + '</div>' +
       '<div class="mt-5 p-5 rounded-2xl border border-border bg-card"><h2 class="font-semibold mb-2">Retrait</h2><p class="text-sm text-muted-foreground">' + (c.length < 2 ? 'Vous devez cotiser au moins 2 fois pour demander un retrait.' : 'Vous pouvez demander un retrait depuis « Mon solde & retraits ».') + '</p><a href="#/retraits" class="inline-block mt-3 text-sm text-primary font-medium">Aller aux retraits →</a></div>';
   }
