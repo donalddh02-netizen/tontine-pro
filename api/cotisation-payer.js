@@ -1,4 +1,5 @@
 // TontinePro — paiement d'une case du carnet : crée la cotisation puis ouvre SasPay
+const { calculer } = require('./_frais');
 function json(res, code, data) {
   res.status(code);
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -63,15 +64,17 @@ module.exports = async function handler(req, res) {
   }
 
   const origine = req.headers.origin || ('https://' + (req.headers.host || 'tontine-pro-pi.vercel.app'));
+  const f = calculer(montant);
   const charge = {
-    amount: montant.toFixed(2),
+    amount: f.total.toFixed(2),
     currency: 'XOF',
     country: 'BJ',
-    description: 'Cotisation ' + (t.nom || 'TontinePro') + ' n' + tour,
+    fee_charge_mode: 'DEDUCTED',
+    description: 'Cotisation ' + (t.nom || 'TontinePro') + ' n' + tour + ' (' + f.base + ' F + ' + f.frais + ' F de frais de service)',
     customer_email: user.email || 'membre@tontinepro.app',
     customer_name: (user.user_metadata && user.user_metadata.nom) || user.email || 'Membre TontinePro',
     return_url: origine + '/espace?paiement=' + encodeURIComponent(cot.id),
-    metadata: { cotisation_id: cot.id, tontine_id: tontineId, user_id: user.id, tour: tour }
+    metadata: { cotisation_id: cot.id, tontine_id: tontineId, user_id: user.id, tour: tour, montant_base: f.base, frais: f.frais, montant_total: f.total, part_saspay: f.partSaspay }
   };
 
   const sRes = await fetch('https://api.saspay.me/api/v1/checkout-sessions/', {
@@ -92,5 +95,5 @@ module.exports = async function handler(req, res) {
     body: JSON.stringify({ saspay_session_id: donnees.id, saspay_status: 'PENDING', statut: 'en_attente' })
   });
 
-  return json(res, 200, { ok: true, cotisation_id: cot.id, checkout_url: lien });
+  return json(res, 200, { ok: true, cotisation_id: cot.id, checkout_url: lien, montant: f.base, frais: f.frais, total: f.total });
 };
