@@ -527,13 +527,13 @@
     var payes = S.c.filter(function (c) { return c.statut === 'paye'; });
     var total = payes.reduce(function (s, c) { return s + (Number(c.montant) || 0); }, 0);
     var enAttente = S.r.filter(function (x) { return x.statut === 'en_attente'; });
-    var dejaSorti = S.r.reduce(function (s, x) { return s + ((x.statut === 'verse' || x.statut === 'en_attente') ? (Number(x.montant) || 0) : 0); }, 0);
+    var dejaSorti = S.r.reduce(function (s, x) { return s + ((x.statut === 'verse' || x.statut === 'approuve' || x.statut === 'en_attente') ? (Number(x.montant) || 0) : 0); }, 0);
     var soldeReel = Math.max(0, total - dejaSorti);
     var attenteTotal = enAttente.reduce(function (s, x) { return s + (Number(x.montant) || 0); }, 0);
     var verses = S.r.filter(function (x) { return x.statut === 'verse'; }).length;
     var ops = ['MTN MoMo', 'Moov Money', 'Celtiis Cash'];
     var pastille = function (st) {
-      var map = { en_attente: ['En attente', 'tp-ret-pill tp-ret-pill-gold'], verse: ['Versé', 'tp-ret-pill tp-ret-pill-ok'], rejete: ['Rejeté', 'tp-ret-pill tp-ret-pill-ko'] };
+      var map = { en_attente: ['En attente', 'tp-ret-pill tp-ret-pill-gold'], approuve: ['Approuvé', 'tp-ret-pill tp-ret-pill-ok'], verse: ['Versé', 'tp-ret-pill tp-ret-pill-ok'], rejete: ['Rejeté', 'tp-ret-pill tp-ret-pill-ko'] };
       var v = map[st] || [st, 'tp-ret-pill'];
       return '<span class="' + v[1] + '">' + esc(v[0]) + '</span>';
     };
@@ -565,7 +565,7 @@
     var btn = $('r-envoyer');
     if (!btn) return;
     var champ = $('r-montant'), num = $('r-num'), note = $('r-note');
-    var solde = Math.max(0, S.c.filter(function (c) { return c.statut === 'paye'; }).reduce(function (s, c) { return s + (Number(c.montant) || 0); }, 0) - S.r.reduce(function (s, x) { return s + ((x.statut === 'verse' || x.statut === 'en_attente') ? (Number(x.montant) || 0) : 0); }, 0));
+    var solde = Math.max(0, S.c.filter(function (c) { return c.statut === 'paye'; }).reduce(function (s, c) { return s + (Number(c.montant) || 0); }, 0) - S.r.reduce(function (s, x) { return s + ((x.statut === 'verse' || x.statut === 'approuve' || x.statut === 'en_attente') ? (Number(x.montant) || 0) : 0); }, 0));
     var puces = function () { return document.querySelectorAll('#r-chips .tp-ret-chip'); };
     var tuiles = function () { return document.querySelectorAll('#r-ops .tp-ret-op'); };
     var maj = function () {
@@ -621,11 +621,29 @@
           try {
             sb.from('journal').insert({ user_id: S.user.id, type: 'retrait', message: 'Demande de retrait de ' + fmt(m) + ' (frais 5 % : ' + fmt(f) + ', net ' + fmt(m - f) + ')', montant: m - f });
           } catch (e2) {}
-          occupe = false;
-          message('Demande de ' + fmt(m) + ' enregistrée. Vous recevrez ' + fmt(m - f) + '.', true);
+          var nouveauId = (r && r.data && r.data[0] && r.data[0].id) || null;
+          occupe = true;
+          btn.textContent = 'Approbation SasPay…';
           champ.value = '';
-          recharger();
-          setTimeout(function () { if (btn.parentNode) { btn.disabled = false; btn.textContent = 'Enregistrer ma demande'; } }, 5000);
+          var finP = function () { occupe = false; if (btn.parentNode) { btn.disabled = false; btn.textContent = 'Enregistrer ma demande'; } };
+          var approuve = function (d) {
+            if (d && d.ok) {
+              message(d.statut === 'verse' ? 'Retrait versé : ' + fmt(d.net) + ' envoyés sur votre numéro.' : 'Retrait approuvé par SasPay : ' + fmt(d.net) + ' en cours de versement.', true);
+            } else {
+              message('Demande enregistrée. ' + ((d && d.message) || 'SasPay doit encore approuver ce retrait.'), false);
+            }
+            finP();
+            recharger();
+          };
+          if (!nouveauId) { approuve({ ok: false, message: 'Demande enregistrée, en attente de SasPay.' }); return; }
+          sb.auth.getSession().then(function (s) {
+            var tok = s.data && s.data.session ? s.data.session.access_token : null;
+            if (!tok) { approuve({ ok: false, message: 'Session expirée, la demande reste en attente.' }); return; }
+            fetch('/api/saspay/payout', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ retrait_id: nouveauId }) })
+              .then(function (x) { return x.json(); })
+              .then(approuve)
+              .catch(function () { approuve({ ok: false, message: 'SasPay injoignable, la demande reste en attente.' }); });
+          });
         }, function () { fin(false, 'Connexion impossible. Vérifiez votre réseau et réessayez.'); });
       } catch (e3) { fin(false, 'Erreur inattendue : ' + e3.message); }
     });
