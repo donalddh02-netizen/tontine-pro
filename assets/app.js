@@ -555,7 +555,7 @@
         '<input id="r-note" class="tp-ret-input" placeholder="Ex. frais de scolarité">' +
         '<div class="tp-ret-sum"><div><span>Frais (5 %)</span><b id="r-frais-v">—</b></div><div class="tp-ret-sum-net"><span>Vous recevez</span><b id="r-net-v">—</b></div></div>' +
         '<button id="r-envoyer" type="button" class="tp-ret-btn">Enregistrer ma demande</button>' +
-        '<p class="tp-ret-legal">La demande est vérifiée par un administrateur, puis versée sur le numéro indiqué. Limite quotidienne : ' + fmt(S.cfg.limite_retrait) + '.</p></div>' +
+        '<p class="tp-ret-legal">La demande est approuvée automatiquement par SasPay, puis versée sur le numéro indiqué. Limite quotidienne : ' + fmt(S.cfg.limite_retrait) + '.</p></div>' +
       '<div class="tp-ret-card"><h2>Historique</h2>' + (S.r.length ?
         '<ul class="tp-ret-hist">' + S.r.map(function (x) { return '<li><div class="tp-ret-hist-l"><b>' + fmt(x.montant) + '</b><span>' + esc(x.operateur || '—') + ' · ' + dfr(x.created_at) + '</span></div>' + pastille(x.statut) + '</li>'; }).join('') + '</ul>'
         : '<p class="tp-ret-empty">Aucun retrait pour le moment.</p>') + '</div></div>';
