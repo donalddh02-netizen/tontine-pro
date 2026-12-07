@@ -64,6 +64,33 @@ module.exports = async function handler(req, res) {
     let cotisation = meta.cotisation_id || (d && d.cotisation_id) || null;
     const session = (d && (d.id || d.session_id || d.checkout_session_id)) || null;
 
+    // Retraits : SasPay approuve et verse automatiquement ; on suit son evenement.
+    const retraitId = (meta && meta.retrait_id) || null;
+    if (retraitId) {
+      const ev = String(evenement || '');
+      const verseR = /reussi|réussi|success|succes|succès|verse|versé|effectue|effectué|completed/i.test(ev);
+      const echecR = /echou|échou|echec|échec|annul|cancel|fail|refus|expire/i.test(ev);
+      const approuveR = /approuv/i.test(ev);
+      let statutR = null;
+      if (verseR) statutR = 'verse';
+      else if (echecR) statutR = 'rejete';
+      else if (approuveR) statutR = 'approuve';
+      if (statutR) {
+        const cleR = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || '';
+        const urlR = process.env.SUPABASE_URL || 'https://hrbgnzmrlimwfszaphve.supabase.co';
+        if (cleR) {
+          await fetch(urlR + '/rest/v1/retraits?id=eq.' + encodeURIComponent(retraitId), {
+            method: 'PATCH',
+            headers: { apikey: cleR, Authorization: 'Bearer ' + cleR, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+            body: JSON.stringify({ statut: statutR })
+          });
+        }
+        repondre(res, 200, { ok: true, retrait: retraitId, statut: statutR });
+        return;
+      }
+    }
+
+
     const url = process.env.SUPABASE_URL || 'https://hrbgnzmrlimwfszaphve.supabase.co';
     const cle = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || '';
     const secretSaspay = process.env.SASPAY_SECRET_KEY || '';
