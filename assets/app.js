@@ -1017,7 +1017,8 @@
       var action = function (x) {
         if (x.statut === 'verse') return '<span class="text-xs text-muted-foreground">Versé</span>';
         if (x.statut === 'rejete') return '<span class="text-xs text-muted-foreground">Rejeté</span>';
-        return '<button class="btn-ret-ok text-xs px-3 py-2 rounded-md gradient-primary text-white font-semibold" data-r="' + x.id + '">Marquer versé</button>' +
+        return '<button class="btn-ret-sas text-xs px-3 py-2 rounded-md border border-input font-semibold" data-r="' + x.id + '">Envoyer à SasPay</button>' +
+          '<button class="btn-ret-ok text-xs px-3 py-2 rounded-md gradient-primary text-white font-semibold" data-r="' + x.id + '">Marquer versé</button>' +
           '<button class="btn-ret-ko text-xs px-3 py-2 rounded-md border border-input" data-r="' + x.id + '">Rejeter</button>';
       };
       box.innerHTML = '<h2 class="font-semibold mb-3">Demandes de retrait</h2>' +
@@ -1035,6 +1036,25 @@
           charger().then(rendre);
         });
       };
+      Array.prototype.forEach.call(document.querySelectorAll('.btn-ret-sas'), function (b) {
+        b.addEventListener('click', function () {
+          var id = b.getAttribute('data-r');
+          b.disabled = true; b.textContent = 'Envoi…';
+          sb.auth.getSession().then(function (sn) {
+            var tok = sn.data && sn.data.session ? sn.data.session.access_token : null;
+            if (!tok) { message('Session expirée, reconnectez-vous.', false); b.disabled = false; b.textContent = 'Envoyer à SasPay'; return; }
+            return fetch('/api/saspay/payout', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ retrait_id: id }) })
+              .then(function (x) { return x.json(); })
+              .then(function (d) {
+                b.disabled = false; b.textContent = 'Envoyer à SasPay';
+                if (d && d.ok) { message(d.statut === 'verse' ? 'SasPay a versé le retrait.' : 'SasPay a accepté le retrait, versement en cours.', true); charger().then(rendre); return; }
+                var motif = (d && (d.message || d.code || d.error)) || 'refus sans motif';
+                message('SasPay a refusé : ' + motif, false);
+              })
+              .catch(function () { b.disabled = false; b.textContent = 'Envoyer à SasPay'; message('SasPay injoignable.', false); });
+          });
+        });
+      });
       Array.prototype.forEach.call(document.querySelectorAll('.btn-ret-ok'), function (b) {
         b.addEventListener('click', function () { if (confirm('Confirmer que ce retrait a bien été versé ?')) set(b.getAttribute('data-r'), 'verse'); });
       });
