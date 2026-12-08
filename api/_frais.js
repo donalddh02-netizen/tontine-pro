@@ -6,8 +6,10 @@
 const TAUX_FRAIS = 0.05;     // 5 % ajoutés au prix affiché
 const TAUX_SASPAY = 0.035;   // 3,5 % prélevés par SasPay
 
-function calculer(montant, admin) {
-  const base = Math.round(Number(montant) || 0);
+function calculer(montant, admin, dejaBase) {
+  const nominal = Math.round(Number(montant) || 0);
+  // Compte admin : la cotisation créditée inclut d'avance les frais SasPay du retrait.
+  const base = (admin && !dejaBase) ? nominal + Math.round(nominal * TAUX_SASPAY) : nominal;
   const taux = admin ? TAUX_SASPAY : TAUX_FRAIS;
   const frais = Math.round(base * taux);
   const total = base + frais;

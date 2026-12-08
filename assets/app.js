@@ -8,7 +8,7 @@
   }
   var $ = function (id) { return document.getElementById(id); };
   var fmt = function (n) { return (Number(n) || 0).toLocaleString('fr-FR') + ' FCFA'; };
-  var fraisDe = function (m) { var b = Math.round(Number(m) || 0); var f = Math.round(b * (S && S.isAdmin ? 0.035 : 0.05)); return { base: b, frais: f, total: b + f }; };
+  var fraisDe = function (m) { var b = Math.round(Number(m) || 0); if (S && S.isAdmin) { b = b + Math.round(b * 0.035); var fa = Math.round(b * 0.035); return { base: b, frais: fa, total: b + fa }; } var f = Math.round(b * 0.05); return { base: b, frais: f, total: b + f }; };
   var dfr = function (v) { return v ? new Date(v).toLocaleDateString('fr-FR') : '—'; };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); };
   var S = { user: null, profil: {}, isAdmin: false, t: [], m: [], c: [], r: [], j: [], cfg: { commission_retrait: 1.5, limite_retrait: 200000 }, wiz: { step: 1, data: {} } };
@@ -476,7 +476,7 @@
       '<p class="tp-carnet-pied">' + fmt(c.reduce(function (som, x) { return som + (Number(x.montant) || 0); }, 0)) + ' cotisés</p>' +
       '</div></div>' +
       (admin ? '<p class="text-xs text-muted-foreground mt-3">En super admin, cliquez sur une case pour enregistrer ou annuler une cotisation.</p>' : '') + '</div>' +
-      '<div class="mt-5 p-5 rounded-2xl border border-border bg-card"><h2 class="font-semibold mb-2">Retrait</h2><p class="text-sm text-muted-foreground">' + (c.length < 2 ? 'Vous devez cotiser au moins 2 fois pour demander un retrait.' : 'Vous pouvez demander un retrait depuis « Mon solde & retraits ».') + '</p><a href="#/retraits" class="inline-block mt-3 text-sm text-primary font-medium">Aller aux retraits →</a></div>';
+      '<div class="mt-5 p-5 rounded-2xl border border-border bg-card"><h2 class="font-semibold mb-2">Retrait</h2><p class="text-sm text-muted-foreground">' + ((S.isAdmin ? c.length < 1 : c.length < 2) ? 'Vous devez cotiser au moins ' + (S.isAdmin ? '1 fois' : '2 fois') + ' pour demander un retrait.' : 'Vous pouvez demander un retrait depuis « Mon solde & retraits ».') + '</p><a href="#/retraits" class="inline-block mt-3 text-sm text-primary font-medium">Aller aux retraits →</a></div>';
   }
 
   function lierIndividuelle(id) {

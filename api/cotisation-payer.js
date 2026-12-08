@@ -50,12 +50,14 @@ module.exports = async function handler(req, res) {
   const liste = Array.isArray(ex) ? ex : [];
   if (liste.filter(function (x) { return x.statut === 'paye'; }).length) return json(res, 409, { error: 'deja_payee' });
 
+  const f = calculer(montant, admin);
+
   let cot = liste[0];
   if (!cot) {
     const iRes = await fetch(url + '/rest/v1/cotisations', {
       method: 'POST',
       headers: Object.assign({}, serv, { Prefer: 'return=representation' }),
-      body: JSON.stringify({ tontine_id: tontineId, membre_id: membreId, tour: tour, montant: montant, statut: 'en_attente' })
+      body: JSON.stringify({ tontine_id: tontineId, membre_id: membreId, tour: tour, montant: f.base, statut: 'en_attente' })
     });
     const iTxt = await iRes.text();
     let iJson = null;
@@ -65,7 +67,6 @@ module.exports = async function handler(req, res) {
   }
 
   const origine = req.headers.origin || ('https://' + (req.headers.host || 'tontine-pro-pi.vercel.app'));
-  const f = calculer(montant, admin);
   const charge = {
     amount: f.total.toFixed(2),
     currency: 'XOF',

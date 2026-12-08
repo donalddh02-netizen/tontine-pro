@@ -48,7 +48,7 @@ module.exports = async function handler(req, res) {
   if (cot.statut === 'paye') return json(res, 409, { error: 'deja_payee' });
   if (cot.user_id && user.id && cot.user_id !== user.id) return json(res, 403, { error: 'non_autorise' });
 
-  const fraisCalcul = mf.calculer(cot.montant, admin);
+  const fraisCalcul = mf.calculer(cot.montant, admin, true);
   const montant = Number(cot.montant) || 0;
   if (montant < 100) return json(res, 400, { error: 'montant_invalide' });
 
