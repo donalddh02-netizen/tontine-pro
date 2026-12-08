@@ -8,7 +8,7 @@
   }
   var $ = function (id) { return document.getElementById(id); };
   var fmt = function (n) { return (Number(n) || 0).toLocaleString('fr-FR') + ' FCFA'; };
-  var fraisDe = function (m) { var b = Math.round(Number(m) || 0); var f = Math.round(b * 0.05); return { base: b, frais: f, total: b + f }; };
+  var fraisDe = function (m) { var b = Math.round(Number(m) || 0); var f = Math.round(b * (S && S.isAdmin ? 0.035 : 0.05)); return { base: b, frais: f, total: b + f }; };
   var dfr = function (v) { return v ? new Date(v).toLocaleDateString('fr-FR') : '—'; };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); };
   var S = { user: null, profil: {}, isAdmin: false, t: [], m: [], c: [], r: [], j: [], cfg: { commission_retrait: 1.5, limite_retrait: 200000 }, wiz: { step: 1, data: {} } };
@@ -370,7 +370,7 @@
       '</div>' +
       '<label class="flex items-center gap-2 text-sm"><input id="n-meme" type="checkbox" checked> Mon numéro WhatsApp est le même</label>' +
       '<div id="n-apercu" class="p-4 rounded-xl border border-border"></div>' +
-      '<label class="flex items-start gap-2 text-sm"><input id="n-ok" type="checkbox" class="mt-1"><span>J\'accepte les conditions d\'utilisation. Je comprends qu\'à la fin du cycle, je recevrai (nombre de cotisations – 1) × montant, soit une cotisation retenue par la plateforme comme gain.</span></label>' +
+      '<label class="flex items-start gap-2 text-sm"><input id="n-ok" type="checkbox" class="mt-1"><span>' + (S.isAdmin ? 'J\'accepte les conditions d\'utilisation. Aucune cotisation n\'est retenue sur mon compte administrateur.' : 'J\'accepte les conditions d\'utilisation. Je comprends qu\'à la fin du cycle, je recevrai (nombre de cotisations – 1) × montant, soit une cotisation retenue par la plateforme comme gain.') + '</span></label>' +
       '<p id="n-msg" class="text-sm hidden"></p>' +
       '<div class="flex flex-wrap gap-3 pt-1"><button id="n-creer" class="rounded-md h-11 px-6 gradient-primary text-white font-semibold text-sm">Créer la tontine individuelle</button><a href="#/individuelles" class="rounded-md h-11 px-6 border border-input text-sm font-medium inline-flex items-center">Annuler</a></div>' +
     '</div>';
@@ -384,7 +384,7 @@
       var freq = ($i('n-freq') || {}).value || 'quotidien';
       var debut = ($i('n-debut') || {}).value;
       var total = montant * nb;
-      var recu = total - montant;
+      var recu = S.isAdmin ? total : total - montant;
       var fin = '';
       if (debut) {
         var d = new Date(debut + 'T00:00:00');
@@ -398,9 +398,9 @@
           '<div class="grid grid-cols-2 gap-2 text-sm">' +
           '<div><p class="text-xs text-muted-foreground">Cotisations</p><p class="font-medium">' + nb + '</p></div>' +
           '<div><p class="text-xs text-muted-foreground">Total cotisé</p><p class="font-medium">' + fmt(total) + '</p></div>' +
-          '<div><p class="text-xs text-muted-foreground">Retenu (gain plateforme)</p><p class="font-medium">−' + fmt(montant) + '</p></div>' +
+          (S.isAdmin ? '' : '<div><p class="text-xs text-muted-foreground">Retenu (gain plateforme)</p><p class="font-medium">−' + fmt(montant) + '</p></div>') +
           '<div><p class="text-xs text-muted-foreground">Vous recevrez</p><p class="font-semibold" style="color:#0E9F6E">' + fmt(recu) + '</p></div></div>' +
-          '<p class="text-xs text-muted-foreground mt-3">Si vous cotisez ' + nb + ' fois, vous recevrez ' + fmt(recu) + '. La plateforme retient 1 cotisation (' + fmt(montant) + ') comme gain.</p>';
+          '<p class="text-xs text-muted-foreground mt-3">Si vous cotisez ' + nb + ' fois, vous recevrez ' + fmt(recu) + '' + (S.isAdmin ? '. Aucune cotisation n\'est retenue.' : '. La plateforme retient 1 cotisation (' + fmt(montant) + ') comme gain.') + '</p>';
       }
       var f = $i('n-fin');
       if (f) f.textContent = fin ? 'Date de fin prévue : ' + fin : '';
@@ -468,11 +468,11 @@
     var admin = !!S.isAdmin;
     return '<a href="#/individuelles" class="text-sm text-primary">← Tontines individuelles</a>' +
       '<div class="mt-3 p-5 rounded-2xl border border-border bg-card"><h1 class="text-xl font-bold">' + esc(t.nom) + '</h1><p class="text-sm text-muted-foreground">' + fmt(t.montant) + ' / ' + esc(t.frequence) + '</p>' +
-      '<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 text-sm"><div><p class="text-muted-foreground">Versées</p><p class="font-semibold">' + c.length + '/' + nb + '</p></div><div><p class="text-muted-foreground">Total cotisé</p><p class="font-semibold">' + fmt(c.reduce(function (s, x) { return s + x.montant; }, 0)) + '</p></div><div><p class="text-muted-foreground">Vous recevrez</p><p class="font-semibold">' + fmt(Math.max(0, (nb - 1) * t.montant)) + '</p></div><div><p class="text-muted-foreground">Restantes</p><p class="font-semibold">' + (nb - c.length) + '</p></div></div></div>' +
+      '<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 text-sm"><div><p class="text-muted-foreground">Versées</p><p class="font-semibold">' + c.length + '/' + nb + '</p></div><div><p class="text-muted-foreground">Total cotisé</p><p class="font-semibold">' + fmt(c.reduce(function (s, x) { return s + x.montant; }, 0)) + '</p></div><div><p class="text-muted-foreground">Vous recevrez</p><p class="font-semibold">' + fmt(Math.max(0, (S.isAdmin ? nb : nb - 1) * t.montant)) + '</p></div><div><p class="text-muted-foreground">Restantes</p><p class="font-semibold">' + (nb - c.length) + '</p></div></div></div>' +
       '<div class="mt-5"><h2 class="font-semibold mb-3">Carnet de cotisation</h2><div class="tp-carnet">' +
       '<div class="tp-carnet-tete"><div><p class="tp-carnet-nom">' + esc(t.nom) + '</p><p class="tp-carnet-sous">' + fmt(t.montant) + '<span> / ' + esc(t.frequence) + '</span></p></div><span class="tp-carnet-pastille">' + c.length + ' / ' + nb + '</span></div>' +
       '<div class="tp-carnet-grille">' + cases + '</div>' +
-      (c.length < nb ? '<button id="btn-payer-cot" class="tp-carnet-btn">Payer ' + fmt(fraisDe(t.montant).total) + '</button><p class="tp-carnet-aide">Cotisation ' + fmt(t.montant) + ' + frais de service ' + fmt(fraisDe(t.montant).frais) + ' = ' + fmt(fraisDe(t.montant).total) + '. La case se valide dès que SasPay confirme.</p>' : '<p class="tp-carnet-aide">Carnet complet : toutes les cotisations sont versées.</p>') +
+      (c.length < nb ? '<button id="btn-payer-cot" class="tp-carnet-btn">Payer ' + fmt(fraisDe(t.montant).total) + '</button><p class="tp-carnet-aide">Cotisation ' + fmt(t.montant) + ' + ' + (S.isAdmin ? 'frais SasPay ' : 'frais de service ') + fmt(fraisDe(t.montant).frais) + ' = ' + fmt(fraisDe(t.montant).total) + '. La case se valide dès que SasPay confirme.</p>' : '<p class="tp-carnet-aide">Carnet complet : toutes les cotisations sont versées.</p>') +
       '<p class="tp-carnet-pied">' + fmt(c.reduce(function (som, x) { return som + (Number(x.montant) || 0); }, 0)) + ' cotisés</p>' +
       '</div></div>' +
       (admin ? '<p class="text-xs text-muted-foreground mt-3">En super admin, cliquez sur une case pour enregistrer ou annuler une cotisation.</p>' : '') + '</div>' +
@@ -553,7 +553,7 @@
         '<input id="r-num" class="tp-ret-input" type="tel" inputmode="numeric" autocomplete="tel" placeholder="Ex. 0197000000">' +
         '<label class="tp-ret-lab" for="r-note">Motif (facultatif)</label>' +
         '<input id="r-note" class="tp-ret-input" placeholder="Ex. frais de scolarité">' +
-        '<div class="tp-ret-sum"><div><span>Frais (5 %)</span><b id="r-frais-v">—</b></div><div class="tp-ret-sum-net"><span>Vous recevez</span><b id="r-net-v">—</b></div></div>' +
+        '<div class="tp-ret-sum"><div><span>Frais ' + (S.isAdmin ? 'SasPay (3,5 %)' : '(5 %)') + '</span><b id="r-frais-v">—</b></div><div class="tp-ret-sum-net"><span>Vous recevez</span><b id="r-net-v">—</b></div></div>' +
         '<button id="r-envoyer" type="button" class="tp-ret-btn">Enregistrer ma demande</button>' +
         '<p class="tp-ret-legal">Minimum 200 FCFA. La demande est approuvée automatiquement par SasPay, puis versée sur le numéro indiqué. Limite quotidienne : ' + fmt(S.cfg.limite_retrait) + '.</p></div>' +
       '<div id="r-conf" class="tp-conf"><div class="tp-conf-box">' +
@@ -574,8 +574,9 @@
 
   function fraisRetrait(m) {
     var brut = Math.round(Number(m) || 0);
-    var cinq = Math.round(brut * 0.05);
-    return Math.min(cinq, Math.max(0, brut - 200));
+    var taux = (S && S.isAdmin) ? 0.035 : 0.05;
+    var part = Math.round(brut * taux);
+    return Math.min(part, Math.max(0, brut - 200));
   }
 
   function lierRetraits() {
@@ -644,7 +645,7 @@
         req.then(function (r) {
           if (r && r.error) { fin(false, 'Demande refusée : ' + r.error.message); return; }
           try {
-            sb.from('journal').insert({ user_id: S.user.id, type: 'retrait', message: 'Demande de retrait de ' + fmt(m) + ' (frais 5 % : ' + fmt(f) + ', net ' + fmt(m - f) + ')', montant: m - f });
+            sb.from('journal').insert({ user_id: S.user.id, type: 'retrait', message: 'Demande de retrait de ' + fmt(m) + ' (frais ' + (S.isAdmin ? '3,5 %' : '5 %') + ' : ' + fmt(f) + ', net ' + fmt(m - f) + ')', montant: m - f });
           } catch (e2) {}
           var id = (r && r.data && r.data[0] && r.data[0].id) || null;
           if (!id) { finEnvoi({ ok: false, message: 'Demande enregistrée, en attente de SasPay.' }); return; }

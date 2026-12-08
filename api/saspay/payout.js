@@ -1,6 +1,7 @@
 // TontinePro — décaissement automatique du retrait via SasPay
 // L'admin n'a plus à valider : la demande part chez SasPay dès son enregistrement.
 const API = 'https://api.saspay.me/api/v1';
+const { estAdmin } = require('../_frais');
 const METHODES = { 'MTN MoMo': 'mtn_bj', 'Moov Money': 'moov_bj', 'Celtiis Cash': 'celtiis_bj' };
 
 function json(res, code, data) {
@@ -35,6 +36,7 @@ module.exports = async function handler(req, res) {
   const uRes = await fetch(sbUrl + '/auth/v1/user', { headers: { apikey: sbAnon, Authorization: 'Bearer ' + token } });
   if (!uRes.ok) return json(res, 401, { error: 'session_invalide' });
   const user = await uRes.json();
+  const admin = await estAdmin(sbUrl, sbKey, user.id);
 
   // 2. Demande de retrait
   const rRes = await fetch(sbUrl + '/rest/v1/retraits?id=eq.' + encodeURIComponent(retraitId) + '&select=*', { headers: sbHeaders(sbKey) });
@@ -63,7 +65,8 @@ module.exports = async function handler(req, res) {
   const msisdn = String(ret.numero || '').replace(/[^0-9]/g, '');
   if (msisdn.length < 8) return json(res, 400, { error: 'numero_invalide', message: 'Numéro de réception invalide.' });
 
-  const frais = Math.min(Math.round(montant * 0.05), Math.max(0, montant - 200));
+  // Le super admin ne paie que les 3,5 % de SasPay sur ses retraits.
+  const frais = Math.min(Math.round(montant * (admin ? 0.035 : 0.05)), Math.max(0, montant - 200));
   const net = montant - frais;
 
   const payload = {
@@ -74,7 +77,7 @@ module.exports = async function handler(req, res) {
     method: methode,
     recipient: { msisdn: msisdn },
     description: 'Retrait TontinePro ' + retraitId.slice(0, 8),
-    metadata: { retrait_id: retraitId, user_id: user.id, montant_demande: montant, frais: frais },
+    metadata: { retrait_id: retraitId, user_id: user.id, montant_demande: montant, frais: frais, admin: admin },
     fee_charge_mode: 'DEDUCTED'
   };
 
@@ -116,7 +119,7 @@ module.exports = async function handler(req, res) {
     await fetch(sbUrl + '/rest/v1/journal', {
       method: 'POST',
       headers: { ...sbHeaders(sbKey), Prefer: 'return=minimal' },
-      body: JSON.stringify({ user_id: user.id, type: 'retrait', message: (verse ? 'Retrait versé' : 'Retrait approuvé par SasPay') + ' : ' + montant + ' FCFA (frais 5 % : ' + frais + ', net ' + net + ')', montant: net })
+      body: JSON.stringify({ user_id: user.id, type: 'retrait', message: (verse ? 'Retrait versé' : 'Retrait approuvé par SasPay') + ' : ' + montant + ' FCFA (frais ' + (admin ? '3,5 %' : '5 %') + ' : ' + frais + ', net ' + net + ')', montant: net })
     });
   } catch (e) {}
 

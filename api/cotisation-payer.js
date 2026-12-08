@@ -1,5 +1,5 @@
 // TontinePro — paiement d'une case du carnet : crée la cotisation puis ouvre SasPay
-const { calculer } = require('./_frais');
+const { calculer, estAdmin } = require('./_frais');
 function json(res, code, data) {
   res.status(code);
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -25,6 +25,7 @@ module.exports = async function handler(req, res) {
   const rUser = await fetch(url + '/auth/v1/user', { headers: { apikey: anon, Authorization: 'Bearer ' + jeton } });
   if (!rUser.ok) return json(res, 401, { error: 'non_connecte' });
   const user = await rUser.json();
+  const admin = await estAdmin(url, service, user.id);
 
   const tontineId = String(corps.tontine_id || '');
   const tour = parseInt(corps.tour, 10) || 0;
@@ -64,17 +65,17 @@ module.exports = async function handler(req, res) {
   }
 
   const origine = req.headers.origin || ('https://' + (req.headers.host || 'tontine-pro-pi.vercel.app'));
-  const f = calculer(montant);
+  const f = calculer(montant, admin);
   const charge = {
     amount: f.total.toFixed(2),
     currency: 'XOF',
     country: 'BJ',
     fee_charge_mode: 'DEDUCTED',
-    description: 'Cotisation ' + (t.nom || 'TontinePro') + ' n' + tour + ' (' + f.base + ' F + ' + f.frais + ' F de frais de service)',
+    description: 'Cotisation ' + (t.nom || 'TontinePro') + ' n' + tour + ' (' + f.base + ' F + ' + f.frais + ' F de frais ' + (admin ? 'SasPay' : 'de service') + ')',
     customer_email: user.email || 'membre@tontinepro.app',
     customer_name: (user.user_metadata && user.user_metadata.nom) || user.email || 'Membre TontinePro',
     return_url: origine + '/espace?paiement=' + encodeURIComponent(cot.id),
-    metadata: { cotisation_id: cot.id, tontine_id: tontineId, user_id: user.id, tour: tour, montant_base: f.base, frais: f.frais, montant_total: f.total, part_saspay: f.partSaspay }
+    metadata: { cotisation_id: cot.id, tontine_id: tontineId, user_id: user.id, tour: tour, montant_base: f.base, frais: f.frais, montant_total: f.total, part_saspay: f.partSaspay, admin: admin }
   };
 
   const sRes = await fetch('https://api.saspay.me/api/v1/checkout-sessions/', {

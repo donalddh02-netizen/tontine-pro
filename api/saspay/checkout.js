@@ -1,5 +1,6 @@
 // TontinePro — création d'une session de paiement SasPay (serveur uniquement)
 const API = 'https://api.saspay.me/api/v1';
+const mf = require('../_frais');
 
 function json(res, code, data) {
   res.status(code).setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -37,6 +38,7 @@ module.exports = async function handler(req, res) {
   });
   if (!uRes.ok) return json(res, 401, { error: 'session_invalide' });
   const user = await uRes.json();
+  const admin = await mf.estAdmin(sbUrl, sbKey, user.id);
 
   // 2. Lire la cotisation (clé service)
   const cRes = await fetch(sbUrl + '/rest/v1/cotisations?id=eq.' + encodeURIComponent(cotisationId) + '&select=*', { headers: sbHeaders(sbKey) });
@@ -46,7 +48,7 @@ module.exports = async function handler(req, res) {
   if (cot.statut === 'paye') return json(res, 409, { error: 'deja_payee' });
   if (cot.user_id && user.id && cot.user_id !== user.id) return json(res, 403, { error: 'non_autorise' });
 
-  const fraisCalcul = mf.calculer(cot.montant);
+  const fraisCalcul = mf.calculer(cot.montant, admin);
   const montant = Number(cot.montant) || 0;
   if (montant < 100) return json(res, 400, { error: 'montant_invalide' });
 
@@ -58,11 +60,11 @@ module.exports = async function handler(req, res) {
     currency: 'XOF',
     country: 'BJ',
     fee_charge_mode: 'DEDUCTED',
-    description: 'Cotisation TontinePro (' + fraisCalcul.base + ' F + ' + fraisCalcul.frais + ' F de frais de service)',
+    description: 'Cotisation TontinePro (' + fraisCalcul.base + ' F + ' + fraisCalcul.frais + ' F de frais ' + (admin ? 'SasPay' : 'de service') + ')',
     customer_email: (user.email || 'membre@tontinepro.app'),
     customer_name: (user.user_metadata && user.user_metadata.nom) || (user.email || 'Membre TontinePro'),
     return_url: origin + '/espace?paiement=' + encodeURIComponent(cotisationId),
-    metadata: { cotisation_id: cotisationId, tontine_id: cot.tontine_id || null, user_id: user.id || null, montant_base: fraisCalcul.base, frais: fraisCalcul.frais, montant_total: fraisCalcul.total, part_saspay: fraisCalcul.partSaspay }
+    metadata: { cotisation_id: cotisationId, tontine_id: cot.tontine_id || null, user_id: user.id || null, montant_base: fraisCalcul.base, frais: fraisCalcul.frais, montant_total: fraisCalcul.total, part_saspay: fraisCalcul.partSaspay, admin: admin }
   };
 
   const sRes = await fetch(API + '/checkout-sessions/', {
