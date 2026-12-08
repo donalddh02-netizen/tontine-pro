@@ -19,6 +19,8 @@
     ['/tableau', 'Tableau de bord', 'principal'],
     ['/revenus', 'Revenus', 'principal'],
     ['/retraits', 'Mon solde & retraits', 'principal'],
+    ['/depots', 'Dépôts', 'principal'],
+    ['/retraits-admin', 'Retraits à traiter', 'principal'],
     ['/individuelles', 'Tontines individuelles', 'principal'],
     ['/groupes', 'Groupes', 'principal'],
     ['/utilisateurs', 'Utilisateurs', 'principal'],
@@ -34,7 +36,7 @@
   ];
 
   // Écrans réservés à l'administration : masqués du menu et bloqués par URL pour les membres.
-  var ADMIN_ONLY = { '/revenus': 1, '/utilisateurs': 1, '/journal': 1, '/configuration': 1, '/rapports': 1, '/annuaire': 1, '/rappels': 1 };
+  var ADMIN_ONLY = { '/depots': 1, '/retraits-admin': 1, '/revenus': 1, '/utilisateurs': 1, '/journal': 1, '/configuration': 1, '/rapports': 1, '/annuaire': 1, '/rappels': 1 };
   function ecranAutorise(route) { return !!S.isAdmin || !ADMIN_ONLY[route]; }
 
   function message(texte, ok) {
@@ -917,6 +919,131 @@
     var b = $('n-mail'); if (b) b.addEventListener('click', function () { envoyer('mail'); });
   }
 
+
+  function vueDepots() {
+    if (!S.isAdmin) return '<p class="text-sm text-muted-foreground">Section réservée à l\'administrateur.</p>';
+    var attente = S.c.filter(function (c) { return c.statut !== 'paye'; });
+    var payes = S.c.filter(function (c) { return c.statut === 'paye'; });
+    var totalC = payes.reduce(function (a, c) { return a + (Number(c.montant) || 0); }, 0);
+    var ligne = function (c, actions) {
+      var m = S.m.filter(function (x) { return x.id === c.membre_id; })[0];
+      var t = S.t.filter(function (x) { return x.id === c.tontine_id; })[0];
+      return '<div class="flex flex-wrap items-center justify-between gap-2 border-b border-border py-3 text-sm">' +
+        '<div><p class="font-medium">' + esc(m ? m.nom : '—') + ' · ' + esc(t ? t.nom : '—') + '</p>' +
+        '<p class="text-xs text-muted-foreground">Tour ' + (c.tour || '—') + ' · ' + fmt(c.montant) + ' · ' + dfr(c.created_at) + '</p></div>' +
+        '<div class="flex gap-2">' + actions + '</div></div>';
+    };
+    var options = S.t.map(function (t) { return '<option value="' + t.id + '" data-m="' + t.montant + '">' + esc(t.nom) + ' — ' + fmt(t.montant) + '</option>'; }).join('');
+    return '<h1 class="text-2xl font-bold mb-1">Dépôts</h1><p class="text-sm text-muted-foreground mb-4">Confirmez une cotisation reçue ou enregistrez un dépôt manuel.</p>' +
+      '<div class="grid grid-cols-2 lg:grid-cols-3 gap-3">' + carte('À confirmer', attente.length) + carte('Confirmés', payes.length) + carte('Total confirmé', fmt(totalC)) + '</div>' +
+      '<div class="p-5 rounded-2xl border border-border bg-card mt-5"><h2 class="font-semibold mb-3">En attente de confirmation</h2>' +
+      (attente.length ? attente.slice(0, 40).map(function (c) {
+        return ligne(c, '<button class="btn-dep-ok text-xs px-3 py-2 rounded-md gradient-primary text-white font-semibold" data-c="' + c.id + '">Confirmer</button>' +
+          '<button class="btn-dep-del text-xs px-3 py-2 rounded-md border border-input" data-c="' + c.id + '">Supprimer</button>');
+      }).join('') : '<p class="text-sm text-muted-foreground">Aucun dépôt en attente.</p>') + '</div>' +
+      '<div class="p-5 rounded-2xl border border-border bg-card mt-5"><h2 class="font-semibold mb-3">Derniers dépôts confirmés</h2>' +
+      (payes.length ? payes.slice(0, 15).map(function (c) {
+        return ligne(c, '<button class="btn-dep-ann text-xs px-3 py-2 rounded-md border border-input" data-c="' + c.id + '">Annuler</button>');
+      }).join('') : '<p class="text-sm text-muted-foreground">Aucun dépôt confirmé.</p>') + '</div>' +
+      '<div class="p-5 rounded-2xl border border-border bg-card mt-5"><h2 class="font-semibold mb-3">Enregistrer un dépôt reçu</h2>' +
+      '<div class="grid grid-cols-1 sm:grid-cols-4 gap-3">' +
+      '<div class="space-y-2 sm:col-span-2"><label class="text-sm font-medium">Tontine</label><select id="d-tontine" class="w-full rounded-md border border-input bg-transparent px-3 h-11 text-sm">' + (options || '<option value="">Aucune tontine</option>') + '</select></div>' +
+      '<div class="space-y-2"><label class="text-sm font-medium">Tour</label><input id="d-tour" type="number" min="1" value="1" class="w-full rounded-md border border-input bg-transparent px-3 h-11 text-sm"></div>' +
+      '<div class="space-y-2"><label class="text-sm font-medium">Montant (FCFA)</label><input id="d-montant" type="number" min="100" class="w-full rounded-md border border-input bg-transparent px-3 h-11 text-sm"></div>' +
+      '</div><button id="d-save" class="mt-3 rounded-md h-11 px-5 gradient-primary text-white font-semibold text-sm">Enregistrer comme payé</button></div>';
+  }
+
+  function lierDepots() {
+    if (!S.isAdmin) return;
+    var maj = function (id, champs) {
+      sb.from('cotisations').update(champs).eq('id', id).then(function (r) {
+        if (r.error) { message(r.error.message, false); return; }
+        message(champs.statut === 'paye' ? 'Dépôt confirmé.' : 'Dépôt remis en attente.', true);
+        charger().then(rendre);
+      });
+    };
+    Array.prototype.forEach.call(document.querySelectorAll('.btn-dep-ok'), function (b) {
+      b.addEventListener('click', function () { maj(b.getAttribute('data-c'), { statut: 'paye', paye_le: new Date().toISOString() }); });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.btn-dep-ann'), function (b) {
+      b.addEventListener('click', function () { maj(b.getAttribute('data-c'), { statut: 'en_attente', paye_le: null }); });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.btn-dep-del'), function (b) {
+      b.addEventListener('click', function () {
+        if (!confirm('Supprimer définitivement ce dépôt ?')) return;
+        sb.from('cotisations').delete().eq('id', b.getAttribute('data-c')).then(function () { charger().then(rendre); });
+      });
+    });
+    var sel = $('d-tontine'), mt = $('d-montant');
+    if (sel && mt) {
+      var poser = function () { var o = sel.options[sel.selectedIndex]; if (o && o.getAttribute('data-m')) mt.value = fraisDe(Number(o.getAttribute('data-m'))).base; };
+      sel.addEventListener('change', poser); poser();
+    }
+    var btn = $('d-save');
+    if (btn) btn.addEventListener('click', function () {
+      var tid = sel ? sel.value : '';
+      var tour = parseInt(($('d-tour') || {}).value, 10) || 0;
+      var montant = parseInt(mt ? mt.value : 0, 10) || 0;
+      if (!tid || tour < 1 || montant < 100) { message('Choisissez une tontine, un tour et un montant valide.', false); return; }
+      var t = S.t.filter(function (x) { return x.id === tid; })[0];
+      var mb = membresDe(tid)[0];
+      btn.disabled = true;
+      sb.from('cotisations').insert({ tontine_id: tid, membre_id: mb ? mb.id : null, tour: tour, montant: montant, statut: 'paye', paye_le: new Date().toISOString() }).then(function (r) {
+        btn.disabled = false;
+        if (r.error) { message(r.error.message, false); return; }
+        sb.from('journal').insert({ user_id: S.user.id, type: 'depot', message: 'Dépôt confirmé manuellement : ' + (t ? t.nom : tid) + ' tour ' + tour + ' (' + fmt(montant) + ')', montant: montant });
+        message('Dépôt enregistré.', true);
+        charger().then(rendre);
+      });
+    });
+  }
+
+  function vueRetraitsAdmin() {
+    if (!S.isAdmin) return '<p class="text-sm text-muted-foreground">Section réservée à l\'administrateur.</p>';
+    var attente = S.r.filter(function (x) { return x.statut === 'en_attente' || x.statut === 'approuve'; });
+    var verses = S.r.filter(function (x) { return x.statut === 'verse'; });
+    var montantVerse = verses.reduce(function (a, x) { return a + (Number(x.montant) || 0); }, 0);
+    return '<h1 class="text-2xl font-bold mb-1">Retraits</h1><p class="text-sm text-muted-foreground mb-4">Confirmez le versement d\'un retrait ou rejetez-le.</p>' +
+      '<div class="grid grid-cols-2 lg:grid-cols-3 gap-3">' + carte('À traiter', attente.length) + carte('Versés', verses.length) + carte('Total versé', fmt(montantVerse)) + '</div>' +
+      '<div id="ra-liste" class="p-5 rounded-2xl border border-border bg-card mt-5"><p class="text-sm text-muted-foreground">Chargement…</p></div>';
+  }
+
+  function lierRetraitsAdmin() {
+    if (!S.isAdmin) return;
+    var box = $('ra-liste'); if (!box) return;
+    sb.from('profiles').select('id,full_name,email').then(function (rp) {
+      var profs = (rp && rp.data) || [];
+      var nom = function (id) { var p = profs.filter(function (x) { return x.id === id; })[0]; return p ? (p.full_name || p.email || 'Membre') : 'Membre'; };
+      var action = function (x) {
+        if (x.statut === 'verse') return '<span class="text-xs text-muted-foreground">Versé</span>';
+        if (x.statut === 'rejete') return '<span class="text-xs text-muted-foreground">Rejeté</span>';
+        return '<button class="btn-ret-ok text-xs px-3 py-2 rounded-md gradient-primary text-white font-semibold" data-r="' + x.id + '">Marquer versé</button>' +
+          '<button class="btn-ret-ko text-xs px-3 py-2 rounded-md border border-input" data-r="' + x.id + '">Rejeter</button>';
+      };
+      box.innerHTML = '<h2 class="font-semibold mb-3">Demandes de retrait</h2>' +
+        (S.r.length ? S.r.map(function (x) {
+          return '<div class="flex flex-wrap items-center justify-between gap-2 border-b border-border py-3 text-sm">' +
+            '<div><p class="font-medium">' + esc(nom(x.user_id)) + ' · ' + fmt(x.montant) + '</p>' +
+            '<p class="text-xs text-muted-foreground">' + esc(x.operateur || '—') + ' · ' + esc(x.numero || '—') + ' · ' + dfr(x.created_at) + ' · ' + esc(x.statut) + '</p></div>' +
+            '<div class="flex gap-2">' + action(x) + '</div></div>';
+        }).join('') : '<p class="text-sm text-muted-foreground">Aucun retrait enregistré.</p>');
+      var set = function (id, statut) {
+        sb.from('retraits').update({ statut: statut }).eq('id', id).then(function (r) {
+          if (r.error) { message(r.error.message, false); return; }
+          sb.from('journal').insert({ user_id: S.user.id, type: 'retrait', message: 'Retrait ' + (statut === 'verse' ? 'confirmé comme versé' : 'rejeté') + ' par l\'administrateur', montant: 0 });
+          message(statut === 'verse' ? 'Retrait marqué comme versé.' : 'Retrait rejeté.', true);
+          charger().then(rendre);
+        });
+      };
+      Array.prototype.forEach.call(document.querySelectorAll('.btn-ret-ok'), function (b) {
+        b.addEventListener('click', function () { if (confirm('Confirmer que ce retrait a bien été versé ?')) set(b.getAttribute('data-r'), 'verse'); });
+      });
+      Array.prototype.forEach.call(document.querySelectorAll('.btn-ret-ko'), function (b) {
+        b.addEventListener('click', function () { if (confirm('Rejeter cette demande de retrait ?')) set(b.getAttribute('data-r'), 'rejete'); });
+      });
+    });
+  }
+
   function rendre() {
     var h = (location.hash || '#/tableau').replace('#', '');
     var parts = h.split('/').filter(Boolean);
@@ -933,6 +1060,8 @@
     else if (route === '/nouvelle-individuelle') { html = vueNouvelleIndiv(); apres = lierNouvelleIndiv; }
     else if (route === '/individuelle') { html = vueIndividuelle(id); apres = function () { lierIndividuelle(id); }; }
     else if (route === '/retraits') { html = vueRetraits(); apres = lierRetraits; }
+    else if (route === '/depots') { html = vueDepots(); apres = lierDepots; }
+    else if (route === '/retraits-admin') { html = vueRetraitsAdmin(); apres = lierRetraitsAdmin; }
     else if (route === '/verification') { html = vueVerification(); apres = lierVerification; }
     else if (route === '/utilisateurs') { html = vueUtilisateurs(); apres = lierUtilisateurs; }
     else if (route === '/journal') { html = vueJournal(); }

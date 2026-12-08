@@ -1,4 +1,4 @@
-const CACHE = 'tontinepro-v21';
+const CACHE = 'tontinepro-v22';
 const CORE = ['/', '/tarifs', '/a-propos', '/faq', '/contact', '/conditions', '/confidentialite',
   '/connexion', '/inscription', '/compte', '/app', '/assets/style.css'];
 
