@@ -3,6 +3,12 @@
 const API = 'https://api.saspay.me/api/v1';
 const { estAdmin } = require('../_frais');
 const METHODES = { 'MTN MoMo': 'mtn_bj', 'Moov Money': 'moov_bj', 'Celtiis Cash': 'celtiis_bj' };
+// Barème réel de décaissement SasPay Bénin (frais ajoutés, minimum appliqué).
+const COUT_DECAISSEMENT = {
+  mtn_bj: { pct: 2.2, fixe: 50, mini: 52 },
+  moov_bj: { pct: 2.3, fixe: 50, mini: 52 },
+  celtiis_bj: { pct: 3.0, fixe: 50, mini: 80 }
+};
 
 function json(res, code, data) {
   res.status(code).setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -47,7 +53,7 @@ module.exports = async function handler(req, res) {
   if (ret.statut !== 'en_attente') return json(res, 409, { error: 'deja_traite', statut: ret.statut });
 
   const montant = Math.round(Number(ret.montant) || 0);
-  if (montant < 200) return json(res, 400, { error: 'montant_invalide', message: 'Le minimum SasPay est de 200 FCFA.' });
+  if (montant < 1000) return json(res, 400, { error: 'montant_invalide', message: 'Le retrait minimum est de 1 000 FCFA.' });
 
   // 3. Solde réellement disponible
   const cotRes = await fetch(sbUrl + '/rest/v1/cotisations?user_id=eq.' + encodeURIComponent(user.id) + '&statut=eq.paye&select=montant', { headers: sbHeaders(sbKey) });
@@ -65,8 +71,11 @@ module.exports = async function handler(req, res) {
   const msisdn = String(ret.numero || '').replace(/[^0-9]/g, '');
   if (msisdn.length < 8) return json(res, 400, { error: 'numero_invalide', message: 'Numéro de réception invalide.' });
 
-  // Le super admin ne paie que les 3,5 % de SasPay sur ses retraits.
-  const frais = Math.min(Math.round(montant * (admin ? 0.035 : 0.05)), Math.max(0, montant - 200));
+  // Le client paie 5 % ; le super admin paie le coût réel. Dans les deux cas,
+  // les frais ne peuvent pas être inférieurs au coût de décaissement de SasPay.
+  const bareme = COUT_DECAISSEMENT[methode] || COUT_DECAISSEMENT.mtn_bj;
+  const coutSaspay = Math.max(bareme.mini, Math.ceil(montant * bareme.pct / 100) + bareme.fixe);
+  const frais = Math.min(admin ? coutSaspay : Math.max(Math.round(montant * 0.05), coutSaspay), Math.max(0, montant - 200));
   const net = montant - frais;
 
   const payload = {
@@ -78,7 +87,7 @@ module.exports = async function handler(req, res) {
     recipient: { msisdn: msisdn },
     description: 'Retrait TontinePro ' + retraitId.slice(0, 8),
     metadata: { retrait_id: retraitId, user_id: user.id, montant_demande: montant, frais: frais, admin: admin },
-    fee_charge_mode: 'DEDUCTED'
+    fee_charge_mode: 'ADD_ON'
   };
 
   // 4. Envoi chez SasPay (clé d'idempotence = identifiant du retrait)
@@ -119,7 +128,7 @@ module.exports = async function handler(req, res) {
     await fetch(sbUrl + '/rest/v1/journal', {
       method: 'POST',
       headers: { ...sbHeaders(sbKey), Prefer: 'return=minimal' },
-      body: JSON.stringify({ user_id: user.id, type: 'retrait', message: (verse ? 'Retrait versé' : 'Retrait approuvé par SasPay') + ' : ' + montant + ' FCFA (frais ' + (admin ? '3,5 %' : '5 %') + ' : ' + frais + ', net ' + net + ')', montant: net })
+      body: JSON.stringify({ user_id: user.id, type: 'retrait', message: (verse ? 'Retrait versé' : 'Retrait approuvé par SasPay') + ' : ' + montant + ' FCFA (frais ' + frais + ' FCFA : ' + frais + ', net ' + net + ')', montant: net })
     });
   } catch (e) {}
 
