@@ -545,7 +545,7 @@
         '<div class="tp-ret-hero-grid"><div><span>En attente</span><b>' + fmt(attenteTotal) + '</b></div><div><span>Retraits effectués</span><b>' + verses + '</b></div></div></div>' +
       '<div class="tp-ret-card"><h2>Nouvelle demande de retrait</h2>' +
         '<label class="tp-ret-lab" for="r-montant">Montant (FCFA)</label>' +
-        '<input id="r-montant" class="tp-ret-input" type="number" inputmode="numeric" min="200" step="100" placeholder="Ex. 5 000">' +
+        '<input id="r-montant" class="tp-ret-input" type="number" inputmode="numeric" min="100" step="100" placeholder="Ex. 5 000">' +
         '<div class="tp-ret-chips" id="r-chips"><button type="button" class="tp-ret-chip" data-m="1000">1 000</button><button type="button" class="tp-ret-chip" data-m="2500">2 500</button><button type="button" class="tp-ret-chip" data-m="5000">5 000</button><button type="button" class="tp-ret-chip" data-m="max">Tout</button></div>' +
         '<p class="tp-ret-hint">Disponible : <b>' + fmt(soldeReel) + '</b> · minimum <span id="r-mini">' + fmt(seuilRetrait(ops[0])) + '</span></p>' +
         '<label class="tp-ret-lab">Opérateur</label>' +
@@ -576,7 +576,7 @@
 
   // Coût réel du versement SasPay (Bénin) par opérateur.
   var COUT_RETRAIT = {
-    'MTN MoMo': { pct: 2.2, fixe: 50, mini: 52, seuil: 200 },
+    'MTN MoMo': { pct: 2.2, fixe: 50, mini: 52, seuil: 100 },
     'Moov Money': { pct: 2.3, fixe: 50, mini: 52, seuil: 200 },
     'Celtiis Cash': { pct: 3, fixe: 50, mini: 80, seuil: 1000 }
   };
