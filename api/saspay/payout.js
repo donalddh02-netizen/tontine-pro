@@ -5,7 +5,7 @@ const { estAdmin } = require('../_frais');
 const METHODES = { 'MTN MoMo': 'mtn_bj', 'Moov Money': 'moov_bj', 'Celtiis Cash': 'celtiis_bj' };
 // Barème réel de décaissement SasPay Bénin (frais ajoutés, minimum appliqué).
 const COUT_DECAISSEMENT = {
-  mtn_bj: { pct: 2.2, fixe: 50, mini: 52, seuil: 200 },
+  mtn_bj: { pct: 2.2, fixe: 50, mini: 52, seuil: 100 },
   moov_bj: { pct: 2.3, fixe: 50, mini: 52, seuil: 200 },
   celtiis_bj: { pct: 3.0, fixe: 50, mini: 80, seuil: 1000 }
 };
@@ -53,7 +53,7 @@ module.exports = async function handler(req, res) {
   if (ret.statut !== 'en_attente') return json(res, 409, { error: 'deja_traite', statut: ret.statut });
 
   const montant = Math.round(Number(ret.montant) || 0);
-  if (montant < 200) return json(res, 400, { error: 'montant_invalide', message: 'Le retrait minimum est de 200 FCFA.' });
+  if (montant < 100) return json(res, 400, { error: 'montant_invalide', message: 'Le retrait minimum est de 100 FCFA.' });
 
   // 3. Solde réellement disponible
   const cotRes = await fetch(sbUrl + '/rest/v1/cotisations?user_id=eq.' + encodeURIComponent(user.id) + '&statut=eq.paye&select=montant', { headers: sbHeaders(sbKey) });
