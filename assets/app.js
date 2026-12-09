@@ -545,9 +545,9 @@
         '<div class="tp-ret-hero-grid"><div><span>En attente</span><b>' + fmt(attenteTotal) + '</b></div><div><span>Retraits effectués</span><b>' + verses + '</b></div></div></div>' +
       '<div class="tp-ret-card"><h2>Nouvelle demande de retrait</h2>' +
         '<label class="tp-ret-lab" for="r-montant">Montant (FCFA)</label>' +
-        '<input id="r-montant" class="tp-ret-input" type="number" inputmode="numeric" min="1000" step="500" placeholder="Ex. 5 000">' +
+        '<input id="r-montant" class="tp-ret-input" type="number" inputmode="numeric" min="200" step="100" placeholder="Ex. 5 000">' +
         '<div class="tp-ret-chips" id="r-chips"><button type="button" class="tp-ret-chip" data-m="1000">1 000</button><button type="button" class="tp-ret-chip" data-m="2500">2 500</button><button type="button" class="tp-ret-chip" data-m="5000">5 000</button><button type="button" class="tp-ret-chip" data-m="max">Tout</button></div>' +
-        '<p class="tp-ret-hint">Disponible : <b>' + fmt(soldeReel) + '</b> · minimum 1 000 FCFA</p>' +
+        '<p class="tp-ret-hint">Disponible : <b>' + fmt(soldeReel) + '</b> · minimum <span id="r-mini">' + fmt(seuilRetrait(ops[0])) + '</span></p>' +
         '<label class="tp-ret-lab">Opérateur</label>' +
         '<div class="tp-ret-ops" id="r-ops">' + ops.map(function (o, i) { return '<button type="button" class="tp-ret-op' + (i === 0 ? ' is-on' : '') + '" data-op="' + o + '"><span class="tp-ret-op-dot"></span><span>' + o + '</span></button>'; }).join('') + '</div>' +
         '<input type="hidden" id="r-op" value="' + ops[0] + '">' +
@@ -576,10 +576,14 @@
 
   // Coût réel du versement SasPay (Bénin) par opérateur.
   var COUT_RETRAIT = {
-    'MTN MoMo': { pct: 2.2, fixe: 50, mini: 52 },
-    'Moov Money': { pct: 2.3, fixe: 50, mini: 52 },
-    'Celtiis Cash': { pct: 3, fixe: 50, mini: 80 }
+    'MTN MoMo': { pct: 2.2, fixe: 50, mini: 52, seuil: 200 },
+    'Moov Money': { pct: 2.3, fixe: 50, mini: 52, seuil: 200 },
+    'Celtiis Cash': { pct: 3, fixe: 50, mini: 80, seuil: 1000 }
   };
+  function seuilRetrait(op) {
+    var o = COUT_RETRAIT[op] || COUT_RETRAIT['MTN MoMo'];
+    return o.seuil;
+  }
   function coutSaspayRetrait(m, op) {
     var brut = Math.round(Number(m) || 0);
     var o = COUT_RETRAIT[op] || COUT_RETRAIT['MTN MoMo'];
@@ -589,7 +593,7 @@
     var brut = Math.round(Number(m) || 0);
     var cout = coutSaspayRetrait(brut, op);
     var part = (S && S.isAdmin) ? cout : Math.max(Math.round(brut * 0.05), cout);
-    return Math.min(part, Math.max(0, brut - 200));
+    return Math.min(part, Math.max(0, brut - 1));
   }
 
   function lierRetraits() {
@@ -603,6 +607,9 @@
 
     var maj = function () {
       var m = parseInt((champ.value || '').replace(/\s/g, ''), 10) || 0;
+      var sel = ($('r-op') && $('r-op').value) || '';
+      var mv = $('r-mini');
+      if (mv) mv.textContent = fmt(seuilRetrait(sel));
       var fv = $('r-frais-v'), nv = $('r-net-v');
       if (fv && nv) {
         var op = ($('r-op') && $('r-op').value) || '';
@@ -681,7 +688,8 @@
       var m = parseInt((champ.value || '').replace(/\s/g, ''), 10) || 0;
       var tel = (num.value || '').replace(/[^0-9]/g, '');
       if (!S.user || !S.user.id) { message('Session expirée : reconnectez-vous pour continuer.', false); return; }
-      if (m < 1000) { message('Le minimum est de 1 000 FCFA.', false); champ.focus(); return; }
+      var mini = seuilRetrait($('r-op').value);
+      if (m < mini) { message('Le minimum pour ' + $('r-op').value + ' est de ' + fmt(mini) + '.', false); champ.focus(); return; }
       if (m > solde) { message('Solde insuffisant : ' + fmt(solde) + ' disponibles.', false); return; }
       if (tel.length < 8) { message('Saisissez un numéro de réception valide.', false); num.focus(); return; }
       var f = fraisRetrait(m, $('r-op').value);
