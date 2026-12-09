@@ -1089,7 +1089,8 @@
                   charger().then(rendre); return;
                 }
                 var motif = d.message || d.code || d.error || (r.brut || '').replace(/<[^>]*>/g, ' ').slice(0, 140) || 'refus sans motif';
-                dire('Refus SasPay (HTTP ' + r.code + ') : ' + motif, false);
+                var deSaspay = (d.error === 'saspay_refus');
+                dire((deSaspay ? 'SasPay a refusé : ' : 'Blocage côté TontinePro : ') + motif + ' (HTTP ' + r.code + ')', false);
               })
               .catch(function (e) {
                 if (minuterie) clearTimeout(minuterie);
