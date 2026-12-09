@@ -1043,6 +1043,7 @@
           '<button class="btn-ret-ko text-xs px-3 py-2 rounded-md border border-input" data-r="' + x.id + '">Rejeter</button>';
       };
       box.innerHTML = '<h2 class="font-semibold mb-3">Demandes de retrait</h2>' +
+        '<p id="ra-msg" class="text-xs mb-3" style="color:#667085"></p>' +
         (S.r.length ? S.r.map(function (x) {
           return '<div class="flex flex-wrap items-center justify-between gap-2 border-b border-border py-3 text-sm">' +
             '<div><p class="font-medium">' + esc(nom(x.user_id)) + ' · ' + fmt(x.montant) + '</p>' +
@@ -1060,20 +1061,43 @@
       Array.prototype.forEach.call(document.querySelectorAll('.btn-ret-sas'), function (b) {
         b.addEventListener('click', function () {
           var id = b.getAttribute('data-r');
+          var dire = function (texte, ok) {
+            var z = document.getElementById('ra-msg');
+            if (z) { z.textContent = texte; z.style.color = ok ? '#1a7f37' : '#b42318'; }
+            try { message(texte, !!ok); } catch (e) {}
+          };
           b.disabled = true; b.textContent = 'Envoi…';
+          dire('Envoi à SasPay en cours…', true);
           sb.auth.getSession().then(function (sn) {
             var tok = sn.data && sn.data.session ? sn.data.session.access_token : null;
-            if (!tok) { message('Session expirée, reconnectez-vous.', false); b.disabled = false; b.textContent = 'Envoyer à SasPay'; return; }
-            return fetch('/api/saspay/payout', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ retrait_id: id }) })
-              .then(function (x) { return x.json(); })
-              .then(function (d) {
-                b.disabled = false; b.textContent = 'Envoyer à SasPay';
-                if (d && d.ok) { message(d.statut === 'verse' ? 'SasPay a versé le retrait.' : 'SasPay a accepté le retrait, versement en cours.', true); charger().then(rendre); return; }
-                var motif = (d && (d.message || d.code || d.error)) || 'refus sans motif';
-                message('SasPay a refusé : ' + motif, false);
+            if (!tok) { b.disabled = false; b.textContent = 'Envoyer à SasPay'; dire('Session expirée, reconnectez-vous.', false); return; }
+            var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+            var minuterie = ctl ? setTimeout(function () { ctl.abort(); }, 45000) : null;
+            return fetch('/api/saspay/payout', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ retrait_id: id }), signal: ctl ? ctl.signal : undefined })
+              .then(function (x) {
+                return x.text().then(function (t) {
+                  var d = null; try { d = JSON.parse(t); } catch (e) { d = null; }
+                  return { ko: !x.ok, code: x.status, d: d, brut: t || '' };
+                });
               })
-              .catch(function () { b.disabled = false; b.textContent = 'Envoyer à SasPay'; message('SasPay injoignable.', false); });
-          });
+              .then(function (r) {
+                if (minuterie) clearTimeout(minuterie);
+                b.disabled = false; b.textContent = 'Envoyer à SasPay';
+                var d = r.d || {};
+                if (!r.ko && d.ok) {
+                  dire(d.statut === 'verse' ? 'SasPay a versé le retrait.' : 'SasPay a accepté le retrait, versement en cours.', true);
+                  charger().then(rendre); return;
+                }
+                var motif = d.message || d.code || d.error || (r.brut || '').replace(/<[^>]*>/g, ' ').slice(0, 140) || 'refus sans motif';
+                dire('Refus SasPay (HTTP ' + r.code + ') : ' + motif, false);
+              })
+              .catch(function (e) {
+                if (minuterie) clearTimeout(minuterie);
+                b.disabled = false; b.textContent = 'Envoyer à SasPay';
+                var m = (e && e.name === 'AbortError') ? 'délai dépassé (45 s), aucun retour de SasPay' : ((e && e.message) || 'erreur réseau');
+                dire('SasPay injoignable : ' + m, false);
+              });
+          }, function () { b.disabled = false; b.textContent = 'Envoyer à SasPay'; dire('Session illisible, reconnectez-vous.', false); });
         });
       });
       Array.prototype.forEach.call(document.querySelectorAll('.btn-ret-ok'), function (b) {
