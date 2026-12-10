@@ -59,9 +59,19 @@ module.exports = async function handler(req, res) {
   const cotRes = await fetch(sbUrl + '/rest/v1/cotisations?user_id=eq.' + encodeURIComponent(user.id) + '&statut=eq.paye&select=montant', { headers: sbHeaders(sbKey) });
   const cots = await cotRes.json();
   const total = (Array.isArray(cots) ? cots : []).reduce((s, c) => s + (Number(c.montant) || 0), 0);
-  const retRes = await fetch(sbUrl + '/rest/v1/retraits?user_id=eq.' + encodeURIComponent(user.id) + '&select=montant,statut', { headers: sbHeaders(sbKey) });
+  const retRes = await fetch(sbUrl + '/rest/v1/retraits?user_id=eq.' + encodeURIComponent(user.id) + '&select=id,montant,statut,created_at', { headers: sbHeaders(sbKey) });
   const rets = await retRes.json();
-  const sorti = (Array.isArray(rets) ? rets : []).reduce((s, x) => s + ((x.statut === 'verse' || x.statut === 'approuve' || x.statut === 'en_attente') ? (Number(x.montant) || 0) : 0), 0);
+  // La demande en cours ne doit pas se bloquer elle-même : on l'exclut du calcul.
+  // Une demande restée "en_attente" plus de 30 minutes est considérée comme abandonnée
+  // et ne réserve plus le solde du client.
+  const limiteAttente = Date.now() - 30 * 60 * 1000;
+  const sorti = (Array.isArray(rets) ? rets : []).reduce((s, x) => {
+    if (String(x.id) === retraitId) return s;
+    const st = String(x.statut || '');
+    const recent = x.created_at ? (Date.parse(x.created_at) > limiteAttente) : true;
+    const reserve = st === 'verse' || st === 'approuve' || (st === 'en_attente' && recent);
+    return s + (reserve ? (Number(x.montant) || 0) : 0);
+  }, 0);
   const dispo = Math.max(0, total - sorti);
   if (montant > dispo) return json(res, 400, { error: 'solde_insuffisant', message: 'Solde insuffisant : ' + dispo + ' FCFA disponibles.', disponible: dispo });
 
@@ -114,7 +124,13 @@ module.exports = async function handler(req, res) {
     if (!message) message = 'SasPay a refusé le retrait (' + code + ').';
     if (code === 'ip_not_whitelisted') message = "SasPay exige l'IP du serveur en liste blanche pour les retraits.";
     if (code === 'payout_not_enabled') message = "Les retraits SasPay ne sont pas encore activés sur le compte marchand.";
-    return json(res, 502, { error: 'saspay_refus', code, message, statut_http: pRes.status });
+    // Le versement n'a pas abouti : la demande est rejetée pour ne plus bloquer le solde.
+    await fetch(sbUrl + '/rest/v1/retraits?id=eq.' + encodeURIComponent(retraitId), {
+      method: 'PATCH',
+      headers: { ...sbHeaders(sbKey), Prefer: 'return=minimal' },
+      body: JSON.stringify({ statut: 'rejete', note: ('SasPay : ' + message).slice(0, 400) })
+    });
+    return json(res, 502, { error: 'saspay_refus', code, message, statut_http: pRes.status, statut_retrait: 'rejete' });
   }
 
   const payoutId = (d && (d.id || d.payout_id || d.reference)) || null;
