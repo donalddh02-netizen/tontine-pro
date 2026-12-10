@@ -56,9 +56,17 @@ module.exports = async function handler(req, res) {
   if (montant < 100) return json(res, 400, { error: 'montant_invalide', message: 'Le retrait minimum est de 100 FCFA.' });
 
   // 3. Solde réellement disponible
-  const cotRes = await fetch(sbUrl + '/rest/v1/cotisations?user_id=eq.' + encodeURIComponent(user.id) + '&statut=eq.paye&select=montant', { headers: sbHeaders(sbKey) });
-  const cots = await cotRes.json();
-  const total = (Array.isArray(cots) ? cots : []).reduce((s, c) => s + (Number(c.montant) || 0), 0);
+  // Les cotisations ne portent pas l'utilisateur : on passe par ses fiches de membre.
+  const mRes = await fetch(sbUrl + '/rest/v1/tontine_membres?user_id=eq.' + encodeURIComponent(user.id) + '&select=id', { headers: sbHeaders(sbKey) });
+  const mesMembres = await mRes.json();
+  const mesIds = (Array.isArray(mesMembres) ? mesMembres : []).map(m => m && m.id).filter(Boolean);
+  let total = 0;
+  if (mesIds.length) {
+    const filtre = mesIds.map(x => encodeURIComponent(x)).join(',');
+    const cotRes = await fetch(sbUrl + '/rest/v1/cotisations?membre_id=in.(' + filtre + ')&statut=eq.paye&select=montant', { headers: sbHeaders(sbKey) });
+    const cots = await cotRes.json();
+    total = (Array.isArray(cots) ? cots : []).reduce((s, c) => s + (Number(c.montant) || 0), 0);
+  }
   const retRes = await fetch(sbUrl + '/rest/v1/retraits?user_id=eq.' + encodeURIComponent(user.id) + '&select=id,montant,statut,created_at', { headers: sbHeaders(sbKey) });
   const rets = await retRes.json();
   // La demande en cours ne doit pas se bloquer elle-même : on l'exclut du calcul.

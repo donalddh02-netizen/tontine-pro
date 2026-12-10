@@ -27,9 +27,16 @@ module.exports = async function handler(req, res) {
     if (!uRes.ok) return json(res, 401, { error: 'session_invalide' });
     const user = await uRes.json();
 
-    const liste = await fetch(sbUrl + '/rest/v1/cotisations?user_id=eq.' + encodeURIComponent(user.id) + '&statut=neq.paye&select=id,montant,statut,saspay_session_id', { headers: h(sbKey) });
-    const rows = await liste.json();
-    const enAttente = (Array.isArray(rows) ? rows : []).filter(function (c) { return c.saspay_session_id; });
+    const mesMembres = await fetch(sbUrl + '/rest/v1/tontine_membres?user_id=eq.' + encodeURIComponent(user.id) + '&select=id', { headers: h(sbKey) });
+    const listeMembres = await mesMembres.json();
+    const mesIds = (Array.isArray(listeMembres) ? listeMembres : []).map(function (m) { return m && m.id; }).filter(Boolean);
+    let enAttente = [];
+    if (mesIds.length) {
+      const filtre = mesIds.map(function (x) { return encodeURIComponent(x); }).join(',');
+      const liste = await fetch(sbUrl + '/rest/v1/cotisations?membre_id=in.(' + filtre + ')&statut=neq.paye&select=id,montant,statut,saspay_session_id', { headers: h(sbKey) });
+      const rows = await liste.json();
+      enAttente = (Array.isArray(rows) ? rows : []).filter(function (c) { return c.saspay_session_id; });
+    }
 
     const payees = [];
     for (const c of enAttente.slice(0, 10)) {
