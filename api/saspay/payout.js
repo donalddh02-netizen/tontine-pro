@@ -138,9 +138,9 @@ module.exports = async function handler(req, res) {
     await fetch(sbUrl + '/rest/v1/retraits?id=eq.' + encodeURIComponent(retraitId), {
       method: 'PATCH',
       headers: { ...sbHeaders(sbKey), Prefer: 'return=minimal' },
-      body: JSON.stringify({ statut: 'rejete', note: ('SasPay : ' + message).slice(0, 400) })
+      body: JSON.stringify({ statut: 'a_valider', note: ('SasPay : ' + message).slice(0, 400) })
     });
-    return json(res, 502, { error: 'saspay_refus', code, message, detail: brut, statut_http: pRes.status, statut_retrait: 'rejete' });
+    return json(res, 502, { error: 'saspay_refus', code, message, detail: brut, statut_http: pRes.status, statut_retrait: 'a_valider' });
   }
 
   const payoutId = (d && (d.id || d.payout_id || d.reference)) || null;

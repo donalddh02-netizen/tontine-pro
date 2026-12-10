@@ -1038,7 +1038,7 @@
 
   function vueRetraitsAdmin() {
     if (!S.isAdmin) return '<p class="text-sm text-muted-foreground">Section réservée à l\'administrateur.</p>';
-    var attente = S.r.filter(function (x) { return x.statut === 'en_attente' || x.statut === 'approuve'; });
+    var attente = S.r.filter(function (x) { return x.statut === 'en_attente' || x.statut === 'approuve' || x.statut === 'a_valider'; });
     var verses = S.r.filter(function (x) { return x.statut === 'verse'; });
     var montantVerse = verses.reduce(function (a, x) { return a + (Number(x.montant) || 0); }, 0);
     return '<h1 class="text-2xl font-bold mb-1">Retraits</h1><p class="text-sm text-muted-foreground mb-4">Confirmez le versement d\'un retrait ou rejetez-le.</p>' +
@@ -1054,7 +1054,7 @@
       var nom = function (id) { var p = profs.filter(function (x) { return x.id === id; })[0]; return p ? (p.full_name || p.email || 'Membre') : 'Membre'; };
       var action = function (x) {
         if (x.statut === 'verse') return '<span class="text-xs text-muted-foreground">Versé</span>';
-        if (x.statut === 'rejete') return '<span class="text-xs text-muted-foreground">Rejeté</span>';
+        if (x.statut === 'rejete') return '<span class="text-xs text-muted-foreground">Rejeté</span>'; if (x.statut === 'a_valider') return '<span class="text-xs" style="color:#B45309">À payer dans SasPay</span>';
         return '<button class="btn-ret-sas text-xs px-3 py-2 rounded-md border border-input font-semibold" data-r="' + x.id + '">Envoyer à SasPay</button>' +
           '<button class="btn-ret-ok text-xs px-3 py-2 rounded-md gradient-primary text-white font-semibold" data-r="' + x.id + '">Marquer versé</button>' +
           '<button class="btn-ret-ko text-xs px-3 py-2 rounded-md border border-input" data-r="' + x.id + '">Rejeter</button>';
