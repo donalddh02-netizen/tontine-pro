@@ -13,7 +13,7 @@ h1{font-size:20px;margin:0 0 10px}p{color:#9FB4C1;font-size:14px;margin:0}
 <body>
 <div>
   <h1>Mise à jour en cours…</h1>
-  <p>L'ancienne copie est effacée, la nouvelle version s'ouvre.</p>
+  <p>L'ancienne copie est effacée, la nouvelle version s'ouvre. Si rien ne change, fermez l'onglet et rouvrez ce lien.</p>
 </div>
 <script>
 (async function () {
@@ -30,7 +30,7 @@ h1{font-size:20px;margin:0 0 10px}p{color:#9FB4C1;font-size:14px;margin:0}
     }
   } catch (e) {}
   try { localStorage.removeItem('tp_version'); } catch (e) {}
-  location.replace('/?maj=' + Date.now());
+  location.replace('/espace?v=17&maj=' + Date.now());
 })();
 </script>
 </body>

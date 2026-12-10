@@ -1,4 +1,4 @@
-const CACHE = 'tontinepro-v23';
+const CACHE = 'tontinepro-v24';
 const CORE = ['/', '/tarifs', '/a-propos', '/faq', '/contact', '/conditions', '/confidentialite',
   '/connexion', '/inscription', '/compte', '/app', '/assets/style.css'];
 
@@ -36,6 +36,22 @@ self.addEventListener('fetch', (e) => {
           return resp;
         })
         .catch(() => caches.match(req).then(hit => hit || caches.match('/')))
+    );
+    return;
+  }
+
+  const scriptOuStyle = /\.(js|css)$/i.test(url.pathname);
+  if (scriptOuStyle) {
+    e.respondWith(
+      fetch(req, { cache: 'no-store' })
+        .then(resp => {
+          if (resp && resp.status === 200) {
+            const copy = resp.clone();
+            caches.open(CACHE).then(c => c.put(req, copy));
+          }
+          return resp;
+        })
+        .catch(() => caches.match(req))
     );
     return;
   }
