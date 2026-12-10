@@ -546,7 +546,7 @@
     var payes = S.c.filter(function (c) { return c.statut === 'paye'; });
     var total = payes.reduce(function (s, c) { return s + (Number(c.montant) || 0); }, 0);
     var enAttente = S.r.filter(function (x) { return x.statut === 'en_attente'; });
-    var dejaSorti = S.r.reduce(function (s, x) { return s + ((x.statut === 'verse' || x.statut === 'approuve' || x.statut === 'en_attente') ? (Number(x.montant) || 0) : 0); }, 0);
+    var dejaSorti = S.r.reduce(function (s, x) { return s + ((x.statut === 'verse' || x.statut === 'approuve' || (x.statut === 'en_attente' && (!x.created_at || Date.parse(x.created_at) > Date.now() - 1800000))) ? (Number(x.montant) || 0) : 0); }, 0);
     var soldeReel = Math.max(0, total - dejaSorti);
     var attenteTotal = enAttente.reduce(function (s, x) { return s + (Number(x.montant) || 0); }, 0);
     var verses = S.r.filter(function (x) { return x.statut === 'verse'; }).length;
@@ -617,7 +617,7 @@
     var btn = $('r-envoyer');
     if (!btn) return;
     var champ = $('r-montant'), num = $('r-num'), note = $('r-note');
-    var solde = Math.max(0, S.c.filter(function (c) { return c.statut === 'paye'; }).reduce(function (s, c) { return s + (Number(c.montant) || 0); }, 0) - S.r.reduce(function (s, x) { return s + ((x.statut === 'verse' || x.statut === 'approuve' || x.statut === 'en_attente') ? (Number(x.montant) || 0) : 0); }, 0));
+    var solde = Math.max(0, S.c.filter(function (c) { return c.statut === 'paye'; }).reduce(function (s, c) { return s + (Number(c.montant) || 0); }, 0) - S.r.reduce(function (s, x) { return s + ((x.statut === 'verse' || x.statut === 'approuve' || (x.statut === 'en_attente' && (!x.created_at || Date.parse(x.created_at) > Date.now() - 1800000))) ? (Number(x.montant) || 0) : 0); }, 0));
     var puces = function () { return document.querySelectorAll('#r-chips .tp-ret-chip'); };
     var tuiles = function () { return document.querySelectorAll('#r-ops .tp-ret-op'); };
     var conf = $('r-conf');
@@ -670,7 +670,7 @@
         if (d && d.ok) {
           message(d.statut === 'verse' ? 'Retrait versé : ' + fmt(d.net) + ' envoyés sur votre numéro.' : 'Retrait approuvé par SasPay : ' + fmt(d.net) + ' en cours de versement.', true);
         } else {
-          message('Demande enregistrée. ' + ((d && d.message) || 'SasPay doit encore approuver ce retrait.'), false);
+          message((d && d.statut_retrait === 'rejete' ? 'Retrait non effectué : ' : 'Demande enregistrée. ') + ((d && d.message) || 'SasPay doit encore approuver ce retrait.'), false);
         }
         occupe = false;
         if (btn.parentNode) { btn.disabled = false; btn.textContent = 'Enregistrer ma demande'; }
