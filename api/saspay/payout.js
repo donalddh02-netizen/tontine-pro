@@ -129,16 +129,18 @@ module.exports = async function handler(req, res) {
     if (!message && p && p.error && typeof p.error === 'object') {
       message = Object.keys(p.error).map(k => k + ' : ' + [].concat(p.error[k]).join(' ')).join(' · ');
     }
-    if (!message) message = 'SasPay a refusé le retrait (' + code + ').';
+    const brut = String(pTxt || '').replace(/\s+/g, ' ').trim().slice(0, 300);
     if (code === 'ip_not_whitelisted') message = "SasPay exige l'IP du serveur en liste blanche pour les retraits.";
     if (code === 'payout_not_enabled') message = "Les retraits SasPay ne sont pas encore activés sur le compte marchand.";
+    // Toujours joindre la réponse brute : un refus sans libellé doit rester exploitable.
+    message = (message ? message + ' ' : 'SasPay a refusé le retrait. ') + '[' + code + ' · HTTP ' + pRes.status + '] ' + (brut || 'réponse vide');
     // Le versement n'a pas abouti : la demande est rejetée pour ne plus bloquer le solde.
     await fetch(sbUrl + '/rest/v1/retraits?id=eq.' + encodeURIComponent(retraitId), {
       method: 'PATCH',
       headers: { ...sbHeaders(sbKey), Prefer: 'return=minimal' },
       body: JSON.stringify({ statut: 'rejete', note: ('SasPay : ' + message).slice(0, 400) })
     });
-    return json(res, 502, { error: 'saspay_refus', code, message, statut_http: pRes.status, statut_retrait: 'rejete' });
+    return json(res, 502, { error: 'saspay_refus', code, message, detail: brut, statut_http: pRes.status, statut_retrait: 'rejete' });
   }
 
   const payoutId = (d && (d.id || d.payout_id || d.reference)) || null;

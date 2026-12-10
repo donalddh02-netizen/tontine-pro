@@ -587,7 +587,7 @@
         '<div class="tp-conf-actions"><button type="button" id="r-conf-modifier" class="tp-conf-modifier">Modifier</button><button type="button" id="r-conf-valider" class="tp-conf-valider">Confirmer et envoyer</button></div>' +
       '</div></div>' +
       '<div class="tp-ret-card"><h2>Historique</h2>' + (S.r.length ?
-        '<ul class="tp-ret-hist">' + S.r.map(function (x) { return '<li><div class="tp-ret-hist-l"><b>' + fmt(x.montant) + '</b><span>' + esc(x.operateur || '—') + ' · ' + dfr(x.created_at) + '</span></div>' + pastille(x.statut) + '</li>'; }).join('') + '</ul>'
+        '<ul class="tp-ret-hist">' + S.r.map(function (x) { return '<li><div class="tp-ret-hist-l"><b>' + fmt(x.montant) + '</b><span>' + esc(x.operateur || '—') + ' · ' + dfr(x.created_at) + '</span>' + (x.note ? '<span style="display:block;font-size:11px;color:#B45309">' + esc(x.note) + '</span>' : '') + '</div>' + pastille(x.statut) + '</li>'; }).join('') + '</ul>'
         : '<p class="tp-ret-empty">Aucun retrait pour le moment.</p>') + '</div></div>';
   }
 
